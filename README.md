@@ -3,7 +3,7 @@
 A 12-hours-a-day study timer counting down to exam day, with Agni, a flame coach who hypes you up in three tones: sweet, tough love and toxic.
 
 Plain HTML, CSS and JavaScript. No install, no build step, no Claude tokens.
-
+(https://anoushkakarecode.github.io/mission-6-jan/)
 ## Files
 
 | File | What it does |
