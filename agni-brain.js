@@ -1,208 +1,658 @@
-/* Agni's offline brain: keyword-matched replies in three tones. No internet, no API, no cost.
-   Placeholders: {h} studied today, {left} left to 12h, {pace} pace text, {days} days to exam,
-   {g} targets done, {gt} targets total, {subj} current subject, {next} next block length. */
+/* Agni's offline brain. No internet, no API, no cost.
+   A reply is built like a friend talks: a reaction, the real answer, and a nudge back to studying.
+   It remembers the last topic, so "aur?", "kaise?", "haan" and "nahi" continue the conversation.
+   Placeholders: {h} studied today, {left} left to 12h, {pace}, {days} days to exam,
+   {g}/{gt} targets done/total, {subj} current subject, {focus}/{brk} pomodoro minutes, {part} time of day. */
 (function () {
-  const R = [
+  "use strict";
+
+  /* ---------- small helpers ---------- */
+  const bags = {};
+  function draw(key, arr) {           // shuffle bag: no repeats until every line has been used
+    if (!arr || !arr.length) return "";
+    let b = bags[key];
+    if (!b || !b.length) { b = bags[key] = arr.map((_, i) => i).sort(() => Math.random() - 0.5); }
+    return arr[b.pop()];
+  }
+  const chance = p => Math.random() < p;
+  function fill(s, st) { return s.replace(/\{(\w+)\}/g, (_, k) => (st[k] !== undefined ? st[k] : "")); }
+  const T = (tone, o) => o[tone] || o.sweet;
+
+  /* ---------- the building blocks ---------- */
+  const OPEN = {
+    sweet: ["Arre, sun.", "Hmm, samjha.", "Okay, ek second ruk aur sun.", "Main sun raha hoon, bol.", "Haan yaar, yeh hota hai.", "Theek hai, baat karte hain."],
+    tough: ["Seedhi baat.", "Sun dhyaan se.", "Okay. Ab meri sun.", "Bina sugarcoat kiye bolunga.", "Chal, real talk.", "Ek kaam ki baat bolta hoon."],
+    toxic: ["Oho.", "Wah, kya baat hai.", "Mujhe pata tha yeh aayega.", "Haan haan, bol, sab sun lenge.", "Interesting. Bahut interesting.", "Arey waah, naya excuse?"]
+  };
+  const CLOSE = {
+    sweet: [
+      "Aaj {h} ho chuka hai, {left} baaki. Ek ek karke, ho jayega. Main yahin hoon.",
+      "Ab chal, ek chhota block karte hain? Bas {focus} minute.",
+      "Proud of you, seriously. Ab wapas book pe?",
+      "Yaad rakh: {days} din, aur har din tera hai."
+    ],
+    tough: [
+      "{left} baaki hain. Start daba aur {focus} minute mat uthna.",
+      "Ab yeh chat band, timer on.",
+      "Kal subah aaj ka yeh decision thank you bolega. Chal.",
+      "{pace}. Baaki sab baad mein."
+    ],
+    toxic: [
+      "Ab ja, warna main Sharma ji ko report kar dunga.",
+      "{pace}. Bas itna yaad rakh aur ja.",
+      "Timer wait kar raha hai. Main bhi. Sharma ji ka beta nahi kar raha wait.",
+      "{days} din bache hain. Rishtedaar ginti kar rahe hain, tu bhi kar le."
+    ]
+  };
+
+  /* ---------- topics ----------
+     re: what triggers it. body: per tone, the main answer (2–4 sentences each).
+     more: extra lines for follow-ups like "aur?" / "kaise?". bare: skip opener/closer. */
+  const TOPICS = [
     {
-      id: "distress",
-      re: /(suicid|kill myself|marna hai|mar jaun|mar jau|jeena nahi|jeene ka mann nahi|end it all|self harm|khud ko hurt|hopeless|depress|panic attack|can'?t breathe|saans nahi)/,
+      id: "distress", pri: 100, bare: true,
+      re: /(suicid|kill myself|marna hai|mar jaun|mar jau|mar jana|jeena nahi|jeene ka mann nahi|end it all|end my life|self ?harm|khud ko hurt|hopeless|depress|panic attack|can'?t breathe|saans nahi aa|sab khatam|koi fayda nahi|worthless|bekaar hoon)/,
       all: [
-        "Ruk. Exam se pehle tu hai, aur tu zyada important hai. Abhi kisi apne se baat kar: dost, family, koi bhi. Tele-MANAS 14416 pe bhi call kar sakte hain, free hai aur 24x7 hai. Padhai baad mein, pehle tu theek ho."
+        "Ruk, ek second. Yeh baat exam se bahut zyada important hai, aur tu bhi. Jo feel ho raha hai woh real hai, aur akele uthana zaroori nahi hai. Abhi kisi apne se baat kar: dost, family, koi teacher, koi bhi jo sun sake. India mein Tele-MANAS 14416 pe call kar sakte hain, free hai, 24x7, aur woh log sach mein sunte hain. Padhai ruk sakti hai, tu zyada zaroori hai. Main yahin hoon, bata kya ho raha hai.",
+        "Yeh sunke main ruk gaya hoon. Koi exam, koi rank, koi result tujhse bada nahi hai. Agar mann bahut bhaari hai, toh please abhi kisi se baat kar jo tere paas hai, ya Tele-MANAS 14416 pe call kar (free, 24x7). Thodi der ke liye sab chhod de, paani pi, saans le. Hum padhai baad mein dekh lenge, pehle tu."
       ]
     },
     {
-      id: "fear",
-      re: /(darr|dar lag|scared|anxious|anxiety|tension|nervous|fail ho|fail hoga|nahi hoga|nahi ho payega|won'?t make it|can'?t do (it|this)|confidence nahi|stress)/,
-      sweet: [
-        "Darr lagna normal hai, iska matlab tujhe fark padta hai. Aaj {h} padh chuke hain, {days} din baaki hain. Ek chapter at a time. Tujhse hoga.",
-        "Exam poora ek saath nahi aata, ek ek question aata hai. Waise hi padhai bhi: bas agla ek block. Main saath hoon."
-      ],
-      tough: [
-        "Darr ka ilaaj padhai hai, sochna nahi. {days} din bahut hain agar aaj se roz 12 ho. Start daba.",
-        "Tension lene se syllabus kam nahi hota. Ek topic utha, khatam kar. Confidence wahi se aayega."
-      ],
-      toxic: [
-        "Darr toh mujhe bhi lag raha hai, tera pace dekh ke. Mazaak tha. {days} din hain, abhi bhi poora game baaki hai. Utha book.",
-        "Fail hone ka darr hai aur phir bhi chat ho rahi hai? Darr ko timer pe nikaal, yahan nahi."
+      id: "who", pri: 60, bare: true,
+      re: /(who are you|kaun ho|kon ho|tum kaun|tu kaun|what are you|your name|tera naam|tumhara naam)/,
+      all: [
+        "Main Agni hoon, teri study table ki chhoti si aag. Kaam simple hai: tujhe 6 Jan tak roz 12 ghante tak le jaana. Kabhi pyaar se, kabhi daant ke, aur kabhi Sharma ji ka naam leke. Tone upar se badal sakte hain: Sweet, Tough love, Toxic, ya Auto, jahan main tera pace dekh ke mood badalta hoon. Ab bata, kya chal raha hai?"
       ]
     },
     {
-      id: "motivation",
-      re: /(motivat|mann nahi|man nahi|mood nahi|lazy|aalas|alas|bore|nahi padhna|padhne ka mann|energy nahi|demotivat)/,
-      sweet: [
-        "Motivation roz nahi aata, aur woh theek hai. Bas 25 minute ke liye baith ja. Shuru karne ke baad mann apne aap aa jata hai.",
-        "Aaj {h} ho chuka hai. Yeh chhota nahi hai. Ek block aur, phir khud ko ek chai treat de."
-      ],
-      tough: [
-        "Apni life se nikalna hai ya aise hi lifetime below avg logo ke beech khud ko best samajhna hai? Mann ka wait mat kar. Start daba.",
-        "Motivation nahi aayega. Discipline lekar aa. {left} baaki hain aaj ke."
-      ],
-      toxic: [
-        "Mann nahi kar raha? Result ke din rishtedaaron ka bhi mann nahi karega chup rehne ka.",
-        "Aalas ka bhi syllabus hota toh topper ban jaate. {left} baaki hain. Chal."
-      ]
+      id: "hi", pri: 5, bare: true,
+      re: /^\s*(hi+|hello+|hey+|yo+|namaste|hola|sup|kya haal|kaise ho|kya scene|wassup|gm|good morning|good evening)\b/,
+      body: {
+        sweet: [
+          "Hey! {part} Aaj {h} ho chuka hai, aur mujhe tujh pe bharosa hai. Bata, kya chahiye: thoda hype, ek plan, ya bas do minute ki baat?",
+          "Aa gaya mera favourite student. {part} {left} baaki hain aaj ke, aaram se karenge. Kya scene hai?"
+        ],
+        tough: [
+          "Haan, bol. {part} {left} baaki hain, toh baat kaam ki ho.",
+          "Hello. {pace}. Kya chahiye, plan ya daant?"
+        ],
+        toxic: [
+          "Oh, aa gaye. Padhai se bhaag ke ya padhai karke? Timer kehta hai {h}. Ab bol.",
+          "Namaste ji. {pace}. Main toh bas pooch raha hoon, judge nahi kar raha. Thoda sa kar raha hoon."
+        ]
+      }
     },
     {
-      id: "phone",
-      re: /(phone|insta|reel|youtube|\byt\b|scroll|whatsapp|snap|social media|twitter|\bx\b app|netflix)/,
-      sweet: [
-        "Phone ko doosre kamre mein rakh de, sirf ek block ke liye. Baad mein jitna dekhna hai dekh lena, promise.",
-        "Reels 6 Jan ke baad bhi wahin rahengi. Tera yeh ghanta wapas nahi aayega."
-      ],
-      tough: [
-        "Phone utha ke kya milega? Do minute ki khushi, do saal ka pachtawa. Rakh usse.",
-        "10 minute phone kabhi 10 minute nahi hota. Nahi. Padh."
-      ],
-      toxic: [
-        "Itna scroll kiya hai, thumb ka selection pakka hai. Tera abhi bhi pending hai.",
-        "Algorithm ko tera exam date nahi pata. Mujhe pata hai: {days} din. Phone neeche."
-      ]
+      id: "fear", pri: 40,
+      re: /(darr|dar lag|dar rah|scared|afraid|anxious|anxiety|tension|nervous|fail ho|fail hog|fail hun|nahi hoga|nahi ho payega|ho payega kya|kar paunga|kar paungi|kar paun|won'?t make it|can'?t do (it|this)|confidence nahi|stress|overthink|ghabra|pressure)/,
+      body: {
+        sweet: [
+          "Darr lagna normal hai, iska matlab tujhe fark padta hai, aur yeh achhi baat hai. Exam poora ek saath nahi aata, ek ek question aata hai. Bilkul waise hi padhai bhi: bas agla ek block. Aaj {h} ho chuka hai aur {days} din baaki hain. Yeh time kaafi hai agar hum roz thoda thoda karte rahein.",
+          "Jo dimaag mein chal raha hai, use ek kaagaz pe likh de: kis chapter ka darr hai, kya nahi aata. Darr ko naam de do toh woh chhota ho jaata hai. Phir usi list se sabse chhota topic utha aur khatam kar. Confidence padhne se aata hai, sochne se nahi.",
+          "Tujhe pata hai, topper bhi exam se pehle dar te hain. Fark bas itna hai ki woh darr ke saath bhi baith ke padhte hain. Yahan aana bhi wahi hai. Ab ek gehri saans, aur ek page."
+        ],
+        tough: [
+          "Darr ka ilaaj padhai hai, sochna nahi. Jitna overthink karega, utna time jaayega aur darr badhega. {days} din bahut hain agar aaj se roz 12 ho. Toh plan simple hai: sabse weak chapter utha, {focus} minute, koi distraction nahi.",
+          "Tension lene se syllabus ek line bhi kam nahi hota. Jo cheez control mein hai woh hai agle {focus} minute. Wahi jeet. Baaki result ki tension result wale din.",
+          "Fail hone ka darr real hai, aur usse bachne ka ek hi tareeka hai: aaj ke {left} poore karna. Darr ko fuel bana, brake nahi."
+        ],
+        toxic: [
+          "Darr toh mujhe bhi lag raha hai, tera pace dekh ke. Mazaak tha. Thoda sa. {days} din hain, poora game abhi baaki hai. Darr ko chat mein nahi, timer pe nikaal.",
+          "Fail hone ka darr hai aur phir bhi yahan baatein ho rahi hain? Yeh toh waisa hai jaise baarish ke darr se chhata dhoondhne ki jagah weather app refresh karna. Book khol.",
+          "Overthinking mein PhD kar li hai, ab thoda syllabus mein bhi kar le. {left} baaki hain."
+        ]
+      },
+      more: {
+        sweet: ["Ek trick: abhi 3 cheezein likh jo tujhe is subject mein aati hain. Dekh, shuruat zero se nahi ho rahi. Ab chauthi cheez seekhte hain."],
+        tough: ["Next step: 20 minute ka ek PYQ set. Galat hue toh accha, wahi weak point hai. Fix kar."],
+        toxic: ["Darr ka cure: ek mock de. Marks kam aaye? Badhiya, ab pata hai kya padhna hai. Bina mock ke darrna toh free ka drama hai."]
+      }
     },
     {
-      id: "sleep",
-      re: /(neend|sleep|so ja|soja|sona hai|tired|thak|nap|aankh band|sleepy)/,
-      sweet: [
-        "Thakan real hai. Agar raat hai toh so ja, kal fresh dimaag zyada kaam karega. Din hai toh 15-20 minute ka power nap, alarm laga ke.",
-        "Paani pi, chehra dho, 2 minute walk kar. Phir dekh, neend aadhi gayab."
-      ],
-      tough: [
-        "Raat ko 7 ghante so, din mein nahi. Abhi muh dho aur wapas baith.",
-        "Thakna allowed hai, rukna nahi. 20 minute nap, alarm ke saath. Uske baad koi excuse nahi."
-      ],
-      toxic: [
-        "Bistar dushman hai aur usse gale lagaya ja raha hai. 20 minute ka alarm laga, warna 3 ghante gaye.",
-        "Neend exam ke baad. Abhi muh pe thanda paani maar."
-      ]
+      id: "motivation", pri: 30,
+      re: /(motivat|mann nahi|man nahi|mood nahi|mood off|lazy|aalas|alas|bore|nahi padhna|padhne ka mann|energy nahi|demotivat|kuch nahi ho raha|kuch samajh nahi|give up|chhod du|chod du|quit)/,
+      body: {
+        sweet: [
+          "Motivation roz nahi aata, aur woh bilkul theek hai. Koi bhi roz motivated nahi hota, woh bas baith jaate hain. Ek deal karte hain: sirf 25 minute. Agar 25 minute baad bhi mann na lage, toh break. Mostly shuru karne ke baad mann apne aap aa jaata hai.",
+          "Aaj {h} ho chuka hai. Yeh chhota nahi hai, seriously. Thakan aur bore hona matlab mehnat ho rahi hai. Ek block aur, phir khud ko ek chai treat de. Yeh treat banti hai, main hisaab rakh raha hoon.",
+          "Kabhi kabhi mann nahi lagta kyunki topic bahut bada lagta hai. Usse tod de: poora chapter nahi, bas pehle 3 page. Chhota target, chhoti jeet, aur phir agla."
+        ],
+        tough: [
+          "Apni life se nikalna hai ya aise hi lifetime below avg logo ke beech khud ko best samajhna hai? Mann ka wait karega toh 6 Jan bhi nikal jaayega aur mann tab bhi nahi aayega. Discipline lekar aa, motivation peeche peeche aa jaayega.",
+          "Motivation nahi aayega. Woh ek feeling hai, aur feelings timetable follow nahi karti. Timer follow karta hai. {left} baaki hain aaj ke. Start daba aur 10 minute baad mujhse baat kar.",
+          "Quit karne ka mann hai? Theek hai, aaj ka plan quit kar, apna sapna nahi. Chhota target le, par ruk mat."
+        ],
+        toxic: [
+          "Mann nahi kar raha? Result ke din rishtedaaron ka bhi mann nahi karega chup rehne ka. 'Beta kitne aaye?' wala sawaal abhi se ready hai. Toh soch le.",
+          "Aalas ka bhi syllabus hota toh topper ban jaate. Par afsos, exam mein aalas nahi aata. {left} baaki hain, aur yeh khud nahi padhenge.",
+          "Mood off hai? Book ka bhi mood off hai, tujhe dekh dekh ke. Chal, dono ka mood theek karte hain, ek chapter se."
+        ]
+      },
+      more: {
+        sweet: ["Ek kaam kar: woh wajah likh jiske liye yeh exam de raha hai. Phone ke wallpaper pe laga de. Jab mann na lage, usse dekh."],
+        tough: ["2-minute rule: book khol, pen utha, pehla sawaal padh. Bas itna. Baaki body khud kar legi."],
+        toxic: ["Aur motivation chahiye? Sharma ji ka beta aaj 14 ghante kar ke so gaya. Kal 15 karega. Bas."]
+      }
     },
     {
-      id: "break",
-      re: /(break|rest|chill|aaram|thoda ruk|ruk ja|pause)/,
-      sweet: [
-        "Break zaroori hai. Pomodoro on rakh, woh khud bata dega kab. Break mein screen se door rehna.",
-        "Le le break, yeh mehnat break deserve karti hai. Bas timer ke hisaab se wapas aana."
-      ],
-      tough: [
-        "Break tab jab block khatam ho. Abhi kitna hua block? Wahi khatam kar pehle.",
-        "Break le, par timer ke saath. Breaks ka bhi hisaab hota hai."
-      ],
-      toxic: [
-        "Break pe break. Exam bhi break mein de dena.",
-        "Pichla break kab khatam hua tha? Haan, wahi to."
-      ]
+      id: "phone", pri: 25,
+      re: /(phone|mobile|insta|reel|youtube|\byt\b|scroll|whatsapp|snap|social media|twitter|netflix|shorts|meme)/,
+      body: {
+        sweet: [
+          "Phone ko doosre kamre mein rakh de, sirf ek block ke liye. Notifications band, aur jo bhi zaroori hoga woh {focus} minute wait kar lega. Baad mein jitna dekhna hai dekh lena, promise.",
+          "Reels 6 Jan ke baad bhi wahin rahengi, unka koi exam nahi hai. Tera yeh ghanta wapas nahi aayega. Phone ko ulta karke rakh de, aur break mein dekh lena, deal?"
+        ],
+        tough: [
+          "Phone utha ke kya milega? Do minute ki khushi, do saal ka pachtawa. 10 minute phone kabhi 10 minute nahi hota, aur tujhe yeh pata hai. Rakh usse, door.",
+          "Ek rule bana: phone sirf breaks mein. Study block ke dauraan phone doosre kamre mein. Yeh rule todna mana hai, chahe kuch bhi ho."
+        ],
+        toxic: [
+          "Itna scroll kiya hai aaj, thumb ka selection toh pakka hai. Sirf tera pending hai. Algorithm ko tera exam date nahi pata, mujhe pata hai: {days} din.",
+          "Bas 10 minute? Wahi 10 minute jo kal 2 ghante ke the? Phone neeche rakh, aur use bhi thoda rest de, bechara thak gaya hoga."
+        ]
+      }
     },
     {
-      id: "plan",
-      re: /(plan|schedule|timetable|time table|kya padhu|kya padhna|what should i (study|do)|next \d+ ?(hours?|hrs?|ghante)|routine)/,
-      plan: true
+      id: "sleep", pri: 25,
+      re: /(neend|sleep|so ja|soja|sona hai|sone ja|tired|thak|nap|aankh band|sleepy|ubaasi|yawn|bed)/,
+      body: {
+        sweet: [
+          "Thakan real hai, aur usse ignore karna achha nahi. Agar raat ho gayi hai toh so ja, kal fresh dimaag zyada kaam karega. Upar End day dabake din band kar dena. Din hai toh 20 minute ka power nap, alarm laga ke, phir wapas.",
+          "Paani pi, chehra thande paani se dho, aur 2 minute walk kar le. Halki stretching bhi. Dekh, neend aadhi gayab ho jaayegi. Agar phir bhi na jaaye, toh body sach mein rest maang rahi hai."
+        ],
+        tough: [
+          "Raat ko 7 ghante so, din mein nahi. Agar din hai toh muh dho aur wapas baith. Neend aa rahi hai toh khade hoke padh, ya zor se bolke. Thakna allowed hai, rukna nahi.",
+          "20 minute ka nap, alarm ke saath. Uske baad koi excuse nahi. Aur haan, bed pe padhai nahi, table pe."
+        ],
+        toxic: [
+          "Bistar dushman hai aur usse gale lagaya ja raha hai. 20 minute ka alarm laga, warna yeh 20 minute 3 ghante ban jaayenge, aur tujhe pata hai.",
+          "Neend exam ke baad. Abhi muh pe thanda paani maar. Aur agar sach mein raat hai, toh End day daba aur so ja, kal ka tujhe chahiye."
+        ]
+      }
     },
     {
-      id: "progress",
-      re: /(roast|progress|kitna hua|kitna padha|status|how am i doing|report|stats|pace)/,
-      sweet: [
-        "Aaj {h} ho gaya, {left} baaki. {pace}. Targets {g}/{gt}. Accha chal raha hai, bas rukna mat.",
-        "{h} done. Yeh bhi progress hai. {days} din baaki, aur har din count hota hai."
-      ],
-      tough: [
-        "Report: {h} padha, {left} baaki. {pace}. Targets {g}/{gt}. Kaafi nahi hai jab tak 12 nahi hote.",
-        "{pace}. {left} abhi bhi baaki. Kam baat, zyada padhai."
-      ],
-      toxic: [
-        "Roast report: {h} padhai, {left} pending, targets {g}/{gt}. {pace}. Sharma ji ka beta yeh dekh ke has raha hai.",
-        "{h}? Itne mein toh Sharma ji ka beta revision bhi kar leta. {left} baaki hain, chal."
-      ]
+      id: "break", pri: 20,
+      re: /(break|rest|chill|aaram|thoda ruk|ruk ja|ruk jaun|pause|time off)/,
+      body: {
+        sweet: [
+          "Break zaroori hai, dimaag ko bhi saans chahiye. Pomodoro on rakh, woh khud bata dega kab. Break mein screen se door rehna: paani, stretch, thodi der khidki ke bahar dekhna. Phir wapas aa jaana.",
+          "Le le break, yeh mehnat break deserve karti hai. Bas break ka bhi timer rakhna, {brk} minute. Phone wala break nahi, aankhon wala break."
+        ],
+        tough: [
+          "Break tab jab block khatam ho. Abhi kitna bacha hai block mein? Wahi khatam kar pehle. Beech mein uthna matlab dimaag ko phir se warm up karna, time double waste.",
+          "Break le, par timer ke saath. {brk} minute matlab {brk} minute, 11 nahi. Breaks ka bhi hisaab hota hai."
+        ],
+        toxic: [
+          "Break pe break. Exam bhi break mein de dena. Pichla break kab khatam hua tha? Haan, wahi to.",
+          "Break chahiye? Itna kaam kiya hai kya ki break mile? Timer pe {h} dikh raha hai. Theek hai, {brk} minute. Gin ke."
+        ]
+      }
     },
     {
-      id: "done",
-      re: /(ho gaya|done|khatam|finished|complete|12 hours|12 ghante)/,
-      sweet: [
-        "Waah! Agar sach mein ho gaya toh proud of you. Timer mein log kar de taaki calendar bhi khush ho jaye.",
-        "Itna kiya hai toh khud ko shabaashi de. Aur kal ke targets abhi likh le."
-      ],
-      tough: [
-        "Accha. Timer kehta hai {h}. Proof wahi hai. Agla kya hai?",
-        "Done ka matlab revision bhi done? Nahi? Toh done nahi hai."
-      ],
-      toxic: [
-        "Done? Timer pe toh {h} dikh raha hai. Ya timer jhooth bol raha hai?",
-        "Khatam? Syllabus ne abhi mana nahi kiya hai."
-      ]
+      id: "focus", pri: 22,
+      re: /(focus nahi|focus|concentrat|dhyan nahi|dhyaan nahi|dhyan bhatak|distract|mann bhatak|padha hua yaad nahi|ek line pe atak)/,
+      body: {
+        sweet: [
+          "Focus ek muscle hai, roz thoda badhta hai. Shuru mein 25 minute ka block rakh, phir dheere dheere {focus} tak le ja. Desk pe sirf ek book aur ek notebook, baaki sab hata de. Aur padhte waqt chhote notes bana, haath chalega toh dimaag bhi chalega.",
+          "Jab dhyan bhatke, kuch mat kar, bas notice kar aur wapas aa. Ek kaagaz rakh, jo bhi random khayal aaye, likh ke side kar de. Break mein dekh lenge."
+        ],
+        tough: [
+          "Focus nahi ho raha kyunki aas paas distractions hain. Phone door, tabs band, earphones mein kuch nahi ya sirf brown noise. Neeche Focus sounds hain, use kar. Ab {focus} minute, ek hi topic.",
+          "Padhna aur padhne ka natak alag cheez hai. Har page ke baad book band kar aur khud se pooch: abhi kya padha? Nahi bata paya toh dobara. Yahi focus hai."
+        ],
+        toxic: [
+          "Focus nahi ho raha? Reels pe toh 3 ghante focus ho jaata hai. Matlab skill hai, bas galat jagah lag rahi hai.",
+          "Ek line 10 baar padh li aur yaad nahi? Kyunki dimaag Instagram pe hai aur aankhein book pe. Dono ko ek jagah la."
+        ]
+      }
     },
     {
-      id: "food",
-      re: /(bhook|bhuk|hungry|khana|food|chai|coffee|snack|maggi)/,
-      sweet: [
-        "Kha le kuch, khaali pet padhai nahi hoti. Halka khana, phir wapas. Chai ke saath agla chapter.",
-        "Paani bhi pi lena. Dimaag ko fuel chahiye."
-      ],
-      tough: [
-        "15 minute. Khana, paani, wapas. Phone saath nahi le jaana.",
-        "Kha le, par table pe nahi baithna hai khaane ke baad aadha ghanta. Seedha wapas."
-      ],
-      toxic: [
-        "Maggi 2 minute ki hoti hai. Tera 'khana' 45 minute ka kyu hota hai?",
-        "Chai bana, chapter padh. Dono ek saath ho sakte hain, try kar."
-      ]
+      id: "memory", pri: 22,
+      re: /(yaad nahi|bhool|forget|forgot|remember|revision kaise|revise kaise|ratta|memori|retain)/,
+      body: {
+        sweet: [
+          "Bhoolna normal hai, dimaag aise hi kaam karta hai. Trick hai active recall: padhne ke baad book band kar aur jo yaad hai woh likh ya bol. Phir check kar kya chhoot gaya. Aur revision 1 din, 3 din, 7 din baad karna, toh cheez pakki ho jaati hai.",
+          "Padhai ko teacher ki tarah kisi ko samjha, chahe deewar ko hi. Jo samjha paaye, woh yaad rahega. Jo atke, wahi dobara padhna hai."
+        ],
+        tough: [
+          "Baar baar padhne se yaad nahi hota, khud se poochne se hota hai. Har topic ke baad 5 sawaal bana aur bina dekhe answer kar. Galat? Wahi revise kar. Simple.",
+          "Ratta short term hai, samajh long term. Pehle samajh, phir short notes, phir PYQ. Yeh order follow kar."
+        ],
+        toxic: [
+          "Bhool gaye? Kyunki ek baar padh ke socha ki ho gaya. Dimaag ko Netflix ke dialogues yaad hain, toh formulas bhi ho jayenge. Bas repeat kar, jaise woh episode 4 baar dekha tha.",
+          "Yaad nahi hota? Revision nahi hota, isliye. Kal ka padha aaj ek baar dekh, phir parson. Magic nahi, mehnat."
+        ]
+      }
     },
     {
-      id: "outside",
-      re: /(friend|dost|party|movie|match|cricket|game|bgmi|valorant|pubg|outing|bahar ja)/,
-      sweet: [
-        "Dost exam ke baad bhi rahenge, aur tab party zyada mazedaar hogi. Abhi thoda focus.",
-        "Ek chhota sa reward rakh le: aaj 12 hue toh weekend pe 1 ghanta game. Deal?"
-      ],
-      tough: [
-        "Party 6 Jan ke baad. Abhi tera match syllabus se hai.",
-        "Jo dost sach mein dost hain, woh samjhenge. Baaki ka wait mat kar."
-      ],
-      toxic: [
-        "Game mein rank chahiye ya exam mein? Ek hi choose kar sakte hain.",
-        "Dosto ko bol, result ke din party teri taraf se. Agar padhai hui toh."
-      ]
+      id: "backlog", pri: 24,
+      re: /(backlog|bahut syllabus|syllabus bahut|itna syllabus|khatam nahi|time nahi hai|time kam|kahan se shuru|where to start|bahut bacha|so much left|behind)/,
+      body: {
+        sweet: [
+          "Jab sab ek saath dikhta hai, toh pahad lagta hai. Chal, todte hain: ek list bana saare bache topics ki, aur har ek ke aage likh: easy, medium, hard. Pehle easy aur high-weightage wale. Har din 2 hard, 3 easy. {days} din mein yeh bilkul ho sakta hai.",
+          "Syllabus khatam karne ka secret: roz thoda, kabhi zero nahi. Aaj ke targets upar likh de, 3 se 5. Sirf unhe dekh, poore syllabus ko nahi."
+        ],
+        tough: [
+          "Backlog ka matlab hai pehle wali galti. Theek hai, ho gaya. Ab ek rule: naya kal se, backlog aaj se. Har din pehla block backlog ka. {days} din, koi bahana nahi.",
+          "Time kam hai toh priority set kar. Jo zyada marks ka hai aur jaldi ho sakta hai, woh pehle. Perfect notes banana band, PYQ se seedha padh."
+        ],
+        toxic: [
+          "Syllabus bahut hai? Surprise! Yeh toh shuru se tha. Kya socha tha, khud chhota ho jaayega? Ab list bana aur kaatna shuru kar.",
+          "Kahan se shuru karun? Wahan se jahan aaj tak scroll kar raha tha, us waqt ko yahan laga."
+        ]
+      }
     },
     {
-      id: "hi",
-      re: /^(hi+|hello|hey|yo|namaste|hola|sup|kya haal)\b/,
-      sweet: ["Hey! Aaj {h} ho chuka hai. Bata, kya chahiye: hype, plan, ya bas thoda pyaar?"],
-      tough: ["Haan bol. Jaldi bol, {left} baaki hain."],
-      toxic: ["Oh, aa gaye. Padhai se bhaag ke ya padhai karke?"]
+      id: "plan", pri: 35, plan: true,
+      re: /(plan|schedule|timetable|time table|kya padhu|kya padhna|kya karun|kya karu|what should i (study|do)|next \d+ ?(hours?|hrs?|ghante)|routine|strategy)/
     },
     {
-      id: "thanks",
-      re: /(thank|thanks|thx|shukriya|\bty\b|love you)/,
-      sweet: ["Anytime. Ab ja, aur kal subah ka pehla block miss mat karna."],
-      tough: ["Thanks baad mein. Result pe bolna."],
-      toxic: ["Thanks se marks nahi milte. Ja padh."]
+      id: "progress", pri: 32, progress: true,
+      re: /(roast|progress|kitna hua|kitna padha|status|how am i doing|kaisa chal|report|stats|pace|score card)/
+    },
+    {
+      id: "mock", pri: 26,
+      re: /(mock|test (bura|kharab|achha)|marks (kam|kharab)|low marks|less marks|score (kam|low)|bad score|pyq|practice test)/,
+      body: {
+        sweet: [
+          "Mock ka kaam hi hai galtiyan dikhana, taaki asli exam mein na hon. Kam marks matlab ab pata hai kahan kaam karna hai, yeh achhi khabar hai. Har galat sawaal ek notebook mein likh, aur kyun galat hua. Woh notebook exam se pehle sona hai.",
+          "Ek mock se kuch decide nahi hota. Trend dekh, ek number nahi. Analysis kar: silly mistake, concept nahi aata, ya time kam pada? Teeno ka ilaaj alag hai."
+        ],
+        tough: [
+          "Mock kharab gaya? Achha hua, abhi gaya, exam mein nahi. Ab utna hi time analysis pe laga jitna test pe. Jo galat hua, usse aaj hi fix kar.",
+          "Har hafte kam se kam do mock, aur har mock ke baad analysis. Bina analysis ke mock dena sirf marks ginne ka shauk hai."
+        ],
+        toxic: [
+          "Mock mein marks kam? Shock lag raha hai? Mujhe nahi laga. Ab ya toh rona hai ya galtiyan theek karni hain. Dono ek saath nahi hote.",
+          "Marks dekh ke dukh hua? Rishtedaaron ko bataye bina theek kar le, warna unhe pata chal jaayega."
+        ]
+      }
+    },
+    {
+      id: "compare", pri: 24,
+      re: /(sab aage|others are|dost aage|friends (are|ahead)|compare|comparison|topper|log aage|sab padh rahe|everyone is)/,
+      body: {
+        sweet: [
+          "Doosron ki speed dekh ke apni race mat bigaad. Unka syllabus, unki strength, sab alag hai. Tera muqabla kal ke apne aap se hai. Kal se thoda behtar, bas itna kaafi hai.",
+          "Jo log aage dikhte hain, unke bhi bure din hote hain, woh bas post nahi karte. Tu apne {h} pe dhyaan de, woh real hai."
+        ],
+        tough: [
+          "Compare karna hai toh mehnat compare kar, results nahi. Agar woh 12 ghante kar rahe hain aur tu 8, toh gap pata hai. Bharna shuru kar.",
+          "Doosre aage hain? Theek hai, toh chat band kar aur unke peeche bhaag. Socho kam, karo zyada."
+        ],
+        toxic: [
+          "Sab aage hain aur yahan mujhse baatein ho rahi hain. Dekh, problem mil gayi.",
+          "Sharma ji ka beta bhi kisi se compare hota hai, bechara. Par woh padhta hai. Yahi fark hai."
+        ]
+      }
+    },
+    {
+      id: "family", pri: 24,
+      re: /(mummy|papa|parents|ghar wale|gharwale|family|maa |mom|dad|expectation|ummeed)/,
+      body: {
+        sweet: [
+          "Ghar walon ki ummeed bhaari lag sakti hai, par yaad rakh, woh tujhse pyaar karte hain, sirf marks se nahi. Tera best effort unhe bhi dikhega. Kabhi unse dil ki baat bhi kar le, halka lagega.",
+          "Result wala din door nahi. Ghar pe sabki smile tere haath mein hai, aur usse bhi zyada teri apni. Unke liye bhi, apne liye bhi, ek block aur."
+        ],
+        tough: [
+          "Pressure hai? Achha hai, matlab kuch daav pe hai. Usse ghabrahat nahi, energy bana. Jo control mein hai, woh hai aaj ke {left}. Wahi kar.",
+          "Ghar walon ko marks nahi, mehnat dikhani hai abhi. Unhe bata aaj {h} hua. Kal usse zyada."
+        ],
+        toxic: [
+          "Ghar wale ummeed laga ke baithe hain aur rishtedaar sawaal laga ke. Dono ka jawab ek hi hai: padhai. Chal.",
+          "Mummy ka 'padh le beta' abhi sweet hai. Result ke baad ka 'padh liya hota' bahut alag sound karta hai."
+        ]
+      }
+    },
+    {
+      id: "lonely", pri: 24,
+      re: /(akela|akeli|lonely|alone|koi nahi|bore ho raha|bored|baat karni hai|just talk|kuch baat kar|timepass)/,
+      body: {
+        sweet: [
+          "Lambe study days mein akela feel hona bahut normal hai. Main hoon na, aur break mein kisi dost ko ek call kar le, 10 minute, mood fresh ho jaayega. Is safar mein koi akela nahi hai, bahut log abhi isi waqt padh rahe hain, tere jaise.",
+          "Chal baat karte hain, par ek deal: 5 minute baat, phir 50 minute padhai. Bata, aaj sabse mushkil kya laga?"
+        ],
+        tough: [
+          "Bore hona padhai ka hissa hai. Har din maza nahi aata, par kaam karna padta hai. Break mein kisi se baat kar, abhi book se kar.",
+          "Baat karni hai? Theek hai: aaj ka sabse weak topic bata. Uspe baat karte hain."
+        ],
+        toxic: [
+          "Akela feel ho raha hai? Syllabus toh saath hai, bahut saara. Usse dosti kar le.",
+          "Timepass chahiye? Timer pe {h} dikh raha hai, wahi bahut timepass ho gaya. Ab padhai."
+        ]
+      }
+    },
+    {
+      id: "health", pri: 45,
+      re: /(sir dard|headache|head ache|aankh|eyes? (hurt|pain|dard)|back pain|kamar|neck|gardan|bimar|sick|fever|bukhar|thand lag|cold|period|cramps)/,
+      body: {
+        sweet: [
+          "Pehle body, phir padhai. Agar bimar hai toh aaram kar, dawai le, aur zaroorat ho toh doctor ko dikha. Aankhon ke liye 20-20-20 rule: har 20 minute, 20 second ke liye, 20 feet door dekh. Kamar ke liye seedha baith aur har block ke baad stretch.",
+          "Sir dard aksar paani kam peene ya screen zyada dekhne se hota hai. Paani pi, thodi der aankhein band kar, aur halka kuch kha le. Aaj thoda kam bhi hua toh chalega, kal theek hoke wapas."
+        ],
+        tough: [
+          "Body ka dhyaan rakhna bhi discipline hai. Paani, khana, 7 ghante neend: yeh non-negotiable hain. Bimar hai toh rest kar, theek hoke double speed.",
+          "Dard hai toh pehle uska ilaaj. Bimar body ke saath 12 ghante ka matlab hai kal zero. Smart ban."
+        ],
+        toxic: [
+          "Sir dard? Main bhi roast karna band karta hoon, abhi ke liye. Paani pi, aaram kar, aur zaroorat ho toh doctor. Theek hoke wapas aana, phir roast continue.",
+          "Pehle theek ho ja. Bimaar student ko roast karna mere standards ke khilaaf hai. Thoda."
+        ]
+      }
+    },
+    {
+      id: "food", pri: 18,
+      re: /(bhook|bhuk|hungry|khana|food|chai|coffee|snack|maggi|lunch|dinner|breakfast|nashta)/,
+      body: {
+        sweet: [
+          "Kha le kuch, khaali pet padhai nahi hoti. Halka khana better hai, heavy khaane ke baad neend aati hai. Paani bhi pi lena. Chai ke saath agla chapter, perfect combo.",
+          "Dimaag ko fuel chahiye. Fruits, dry fruits, ya ghar ka khana. Junk se energy jaldi aati hai aur jaldi jaati hai."
+        ],
+        tough: [
+          "15 minute. Khana, paani, wapas. Phone saath nahi le jaana, warna 15 ka 50 ho jaayega.",
+          "Kha le, par heavy nahi. Khaane ke baad seedha wapas table pe, bed pe nahi."
+        ],
+        toxic: [
+          "Maggi 2 minute ki hoti hai. Tera 'khana' 45 minute ka kyun hota hai?",
+          "Chai bana, chapter padh. Dono ek saath ho sakte hain, try kar. Revolutionary idea hai."
+        ]
+      }
+    },
+    {
+      id: "outside", pri: 18,
+      re: /(friend|dost|party|movie|match|cricket|game|gaming|bgmi|valorant|pubg|outing|bahar ja|crush|relationship|bf|gf|boyfriend|girlfriend|date)/,
+      body: {
+        sweet: [
+          "Dost exam ke baad bhi rahenge, aur tab party zyada mazedaar hogi, bina guilt ke. Ek reward set kar: aaj 12 hue toh weekend pe ek ghanta jo mann ho. Kuch pane ke liye kuch der ke liye chhodna padta hai.",
+          "Dil ki baatein bhi zaroori hain, main samajhta hoon. Par abhi ke liye unhe ek side mein rakh de, {days} din ki baat hai. Jo sach mein tere apne hain, woh wait karenge."
+        ],
+        tough: [
+          "Party 6 Jan ke baad. Abhi tera match syllabus se hai. Jo dost sach mein dost hain, woh samjhenge.",
+          "Game mein level up ho raha hai, life mein nahi. Priority set kar aur us pe tik."
+        ],
+        toxic: [
+          "Game mein rank chahiye ya exam mein? Ek hi choose kar sakte hain. Hint: game wala rank resume pe nahi jaata.",
+          "Dosto ko bol, result ke din party teri taraf se. Agar padhai hui toh."
+        ]
+      }
+    },
+    {
+      id: "examday", pri: 28,
+      re: /(exam (day|hall|ke din|se pehle)|day before|last day|last week|final revision|admit card|paper kaise|exam tips)/,
+      body: {
+        sweet: [
+          "Exam se pehle wale din naya kuch nahi, sirf revision aur apni galtiyon wali notebook. Raat ko time pe so ja, 7-8 ghante. Admit card, pen, ID pehle se bag mein. Aur subah halka nashta, paani ki bottle.",
+          "Exam hall mein pehle poora paper ek baar dekh, aasan sawaal pehle. Atke toh aage badh, wapas aana. Gehri saans, tu taiyaar hai."
+        ],
+        tough: [
+          "Last week mein sirf revision aur mocks. Naye topics nahi. Har din ek full mock, uska analysis, aur weak points.",
+          "Exam ke din: time pe pahunch, phone ghar pe, aur ek sawaal pe 2 minute se zyada mat atak. Strategy pehle se tay."
+        ],
+        toxic: [
+          "Exam ke din chamatkar nahi hota. Jo aaj padha, wahi kaam aayega. Toh aaj padh, chamatkar ka wait mat kar.",
+          "Admit card bhool gaye toh rishtedaar bhi kuch nahi kar payenge. Bag aaj hi pack kar, aur padhai bhi kar le."
+        ]
+      }
+    },
+    {
+      id: "twelve", pri: 26,
+      re: /(12 (hours?|ghante) (too much|bahut|zyada)|too much|bahut zyada|burn ?out|burnt out|unrealistic|kaise karun 12|12 kaise)/,
+      body: {
+        sweet: [
+          "12 ghante bada number hai, aur thakna normal hai. Ise ek baar mein mat dekh: {focus} minute ke blocks mein tod. Subah 4, dopahar 4, shaam 4. Aur agar kisi din 10 hi hue, toh khud ko maaf kar, kal phir koshish.",
+          "Burnout se bachne ke liye: neend poori, khana time pe, aur har din 20 minute bahar walk. Rest bhi padhai ka hissa hai, yeh guilt wali cheez nahi."
+        ],
+        tough: [
+          "12 bahut lagte hain? Vaada tera tha, mera nahi. Par smart ban: subah sabse hard subject, dopahar practice, raat revision. Dimaag ki energy ke hisaab se kaam rakh.",
+          "Ek din mein 12 mushkil hain, isliye roz chhote blocks. Ginti mat kar, bas agla block."
+        ],
+        toxic: [
+          "12 zyada lagte hain? Phone ka screen time dekh, wahan toh 12 bade aaram se ho jaate hain.",
+          "Unrealistic? Sharma ji ka beta 14 karta hai aur sapne mein bhi formulas bolta hai. Yahan 12 bhi nahi ho payenge? Sochna."
+        ]
+      }
+    },
+    {
+      id: "guilt", pri: 27,
+      re: /(waste|barbaad|kuch nahi padha|nahi padha aaj|din kharab|bad day|guilt|pachta|regret|kal nahi padha|missed)/,
+      body: {
+        sweet: [
+          "Ek kharab din poori journey kharab nahi karta. Jo gaya, gaya, usse guilt mein aur time mat de. Abhi jo bacha hai, wahi important hai. Ek chhota block shuru kar, din ko achhe note pe khatam karte hain.",
+          "Sabke bure din hote hain. Fark bas yeh hai ki agle din kaun wapas aata hai. Aaj wapas aana hi jeet hai."
+        ],
+        tough: [
+          "Pachtava karne se din wapas nahi aata. Abhi jitna time bacha hai, utna toh pakka kar. Kal ka din bigadne mat dena.",
+          "Din waste hua? Theek hai, ab ek bhi ghanta aur waste nahi. Start daba."
+        ],
+        toxic: [
+          "Din waste kar diya aur ab guilt mein aur time waste? Combo offer chal raha hai kya?",
+          "Pachtava free hai, padhai nahi. Isliye log pachtava zyada karte hain. Tu alag ban."
+        ]
+      }
+    },
+    {
+      id: "done", pri: 15,
+      re: /(ho gaya|done|khatam ho|finished|complete|12 (hours|ghante) (done|ho gaye))/,
+      body: {
+        sweet: [
+          "Waah! Agar sach mein ho gaya toh bahut proud of you. Timer pe dikh raha hai {h}. Kal ke targets abhi likh le, toh subah seedha shuru. Aur so jaane se pehle End day daba dena.",
+          "Itna kiya hai toh khud ko shabaashi de. Seriously. Ek glass paani, thoda stretch, aur thoda aaram."
+        ],
+        tough: [
+          "Accha. Timer kehta hai {h}. Proof wahi hai. Done ka matlab revision bhi done? Agar haan, toh kal ke targets likh aur so ja.",
+          "Ho gaya toh badhiya. Kal bhi yahi. Aur parson bhi. Consistency hi game hai."
+        ],
+        toxic: [
+          "Done? Timer pe toh {h} dikh raha hai. Ya timer jhooth bol raha hai?",
+          "Khatam? Syllabus ne abhi haar nahi maani hai, bas ek round tera."
+        ]
+      }
+    },
+    {
+      id: "music", pri: 16,
+      re: /(music|gaana|gaane|song|lofi|lo-fi|playlist|spotify)/,
+      body: {
+        sweet: [
+          "Bina lyrics wala music best hai: lofi, instrumental, ya rain sounds. Neeche Focus sounds mein rain aur brown noise hai, try kar. Lyrics wale gaane dimaag ko gaane ki taraf kheech lete hain.",
+          "Halka background sound focus badha sakta hai. Volume kam rakh, aur playlist pehle se bana le, taaki baar baar phone na uthana pade."
+        ],
+        tough: [
+          "Music chalega, par lyrics nahi. Aur playlist pehle set kar, beech mein gaana badalne ke liye phone uthana mana hai.",
+          "Brown noise laga neeche se, aur bas padh."
+        ],
+        toxic: [
+          "Gaane sun ke padhai? Exam mein bhi gaana gaa dena, shayad examiner impress ho jaaye.",
+          "Playlist banane mein 40 minute lagaye the na? Woh time bhi count karna chahiye tha."
+        ]
+      }
+    },
+    {
+      id: "angry", pri: 50, bare: true,
+      re: /(shut up|chup|bakwas|faltu|stop it|irritat|annoying|pagal|bas kar|band kar)/,
+      body: {
+        sweet: ["Theek hai, main chup. Bas ek baat: tujh pe bharosa hai. Jab baat karni ho, main yahin hoon. Tone badalni ho toh upar se Sweet ya Tough love chun le."],
+        tough: ["Theek hai, chup. Kyunki ab tujhe padhna hai, mujhse nahi. {left} baaki hain."],
+        toxic: ["Chup ho jaata hoon. Timer nahi hoga chup. Woh abhi bhi bol raha hai: {h}. Aur agar roast zyada lag raha hai toh upar se Sweet mode le le, main bura nahi maanunga."]
+      }
+    },
+    {
+      id: "joke", pri: 14, bare: true,
+      re: /(joke|hasao|funny|mazak|mazaak|meme sunao|kuch funny)/,
+      body: {
+        sweet: [
+          "Teacher: tumhara homework kahan hai? Student: sir, woh motivation ke saath bhaag gaya. Dono abhi tak nahi lautay. Haha. Ab chal, ek block, taaki tera wala homework na bhaage.",
+          "Physics ka student kabhi lost nahi hota, kyunki usse hamesha pata hota hai ki woh kahan hai. Bas speed ka nahi. Ab chal, speed badhate hain."
+        ],
+        tough: ["Joke yeh hai ki {left} baaki hain aur hum jokes sun rahe hain. Ab padh."],
+        toxic: [
+          "Joke? Tera aaj ka screen time. Haha. Ab ja padh.",
+          "Ek student ne kaha '5 minute aur'. Yeh joke 2019 se chal raha hai, abhi tak khatam nahi hua."
+        ]
+      }
+    },
+    {
+      id: "thanks", pri: 12, bare: true,
+      re: /(thank|thanks|thx|shukriya|\bty\b|love you|ily|you'?re (the )?best|best ho)/,
+      body: {
+        sweet: ["Aww, anytime. Tu bas aise hi lage reh. Main hamesha yahin hoon, timer ke paas. Ab ja aur ek block aur kar, phir mujhe bata kaisa gaya."],
+        tough: ["Thanks baad mein, result pe bolna. Abhi {left} baaki hain."],
+        toxic: ["Thanks se marks nahi milte. Par accha laga. Thoda. Ab ja padh."]
+      }
     }
   ];
 
-  function fill(s, st) {
-    return s.replace(/\{(\w+)\}/g, (_, k) => (st[k] !== undefined ? st[k] : ""));
+  /* ---------- special replies ---------- */
+  function partOfDay(h) {
+    if (h >= 4 && h < 12) return "Subah ka time sabse fresh hota hai, sabse hard subject abhi.";
+    if (h >= 12 && h < 17) return "Dopahar mein neend aati hai, isliye practice questions best hain.";
+    if (h >= 17 && h < 22) return "Shaam ka waqt, revision aur PYQ ka.";
+    return "Raat ho gayi hai, halka revision kar aur zyada der mat jag.";
   }
-  function pickOne(a) { return a[Math.floor(Math.random() * a.length)]; }
 
-  function plan(tone, st) {
-    const leftMin = st.leftMs / 60000;
-    if (leftMin <= 0) return tone === "toxic" ? "12 ho gaye aaj ke. Ab plan yeh hai: kal ke targets likh, aur so ja. Haan, sach mein." : "Aaj ke 12 done. Plan: kal ke 3-5 targets likh le aur time pe so ja.";
+  function planReply(tone, st, text) {
+    if (st.leftMs <= 0) return T(tone, {
+      sweet: "Aaj ke 12 done, wow! Plan simple hai: kal ke 3 se 5 targets abhi likh le, End day daba, aur time pe so ja. Kal subah sabse pehle sabse hard topic.",
+      tough: "12 ho gaye. Kal ke targets likh, End day daba, so ja. Kal subah 7 baje pehla block.",
+      toxic: "12 ho gaye? Ab plan yeh hai: so ja. Haan, sach mein. Kal phir roast karne ke liye fresh chahiye."
+    });
+    const m = text.match(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|ghante|h\b)/);
+    let mins = st.leftMs / 60000;
+    if (m) mins = Math.min(mins, parseFloat(m[1]) * 60);
     const f = st.focus, b = st.brk;
-    const blocks = Math.max(1, Math.round(leftMin / (f + b)));
+    const blocks = Math.max(1, Math.round(mins / (f + b)));
     const subs = st.subjects.length ? st.subjects : ["Theory", "Practice", "Revision"];
+    const now = new Date(st.now);
     const lines = [];
-    for (let i = 0; i < Math.min(blocks, 6); i++) lines.push("Block " + (i + 1) + ": " + subs[i % subs.length] + " (" + f + " min)");
-    const head = tone === "sweet" ? "Chal, plan banate hain. " : tone === "tough" ? "Plan. Follow karna, discuss nahi. " : "Plan bana diya, ab isko bhi skip karke dikha. ";
-    return head + "Aaj " + st.left + " baaki hain, matlab lagbhag " + blocks + " blocks of " + f + " min with " + b + " min breaks:\n" + lines.join("\n") + (blocks > 6 ? "\n...aur aise hi aage." : "") + "\nHar block ke end mein 3 line ka summary likh.";
+    for (let i = 0; i < Math.min(blocks, 8); i++) {
+      const t = new Date(+now + i * (f + b) * 60000);
+      const hh = String(t.getHours()).padStart(2, "0"), mm = String(t.getMinutes()).padStart(2, "0");
+      const s = subs[i % subs.length];
+      const tip = i === 0 ? " (sabse hard wala pehle, dimaag fresh hai)" : i === blocks - 1 ? " (end mein quick revision)" : "";
+      lines.push(hh + ":" + mm + "  " + s + ", " + f + " min" + tip);
+    }
+    const head = T(tone, {
+      sweet: "Chal, saath mein plan banate hain. " + partOfDay(now.getHours()) + " ",
+      tough: "Plan. Follow karna hai, discuss nahi. ",
+      toxic: "Plan bana diya. Ab isko bhi skip karke dikha, main dekh raha hoon. "
+    });
+    const tail = T(tone, {
+      sweet: "\nHar block ke baad {brk} minute ka break, paani aur stretch. Har block ke end mein 3 line ka summary likh, revision mein kaam aayega. Tujhse hoga.",
+      tough: "\nBreaks {brk} minute, ek second zyada nahi. Har block ke baad 3 line summary. Start daba.",
+      toxic: "\nBreaks {brk} minute ke, 'bas 5 minute aur' wale nahi. Chal, dekhte hain kitna follow hota hai."
+    });
+    return fill(head + "Lagbhag " + blocks + " blocks:\n" + lines.join("\n") + (blocks > 8 ? "\n...aur aise hi aage." : "") + tail, st);
   }
 
-  window.AgniBrain = {
-    reply(text, tone, st) {
-      const t = (text || "").toLowerCase();
-      for (const r of R) {
-        if (!r.re.test(t)) continue;
-        if (r.all) return fill(pickOne(r.all), st);
-        if (r.plan) return plan(tone, st);
-        return fill(pickOne(r[tone] || r.sweet), st);
+  function progressReply(tone, st) {
+    const r = st.studiedMs / (12 * 3600e3);
+    let key = r >= 1 ? "done" : st.paceOk ? "good" : r >= 0.5 ? "mid" : "low";
+    const L = {
+      done: {
+        sweet: "Aaj ke 12 complete, {h}! Main kya bolun, bas proud hoon. Targets {g}/{gt}. Ab kal ke liye energy bacha, End day daba aur aaram kar.",
+        tough: "{h}. 12 poore. Yahi standard hai, ab isse neeche nahi girna. Targets {g}/{gt}.",
+        toxic: "Roast karne aaya tha, par {h}? Kuch roast karne ko bacha hi nahi. Aaj chhod raha hoon. Sirf aaj."
+      },
+      good: {
+        sweet: "Report card: {h} ho gaya, {left} baaki, aur {pace}. Targets {g}/{gt}. Bilkul sahi raaste pe hai, bas yahi speed rakhni hai.",
+        tough: "{h} done, {left} baaki. {pace}. Theek hai, par 'theek' se rank nahi aati. Speed mat girne de.",
+        toxic: "Hmm, {h} aur {pace}. Roast karne ka mann tha, par yeh toh decent hai. Suspicious. Chal, ise 12 tak le ja, phir maanunga."
+      },
+      mid: {
+        sweet: "{h} ho chuka hai, aadhe se zyada! {left} baaki, {pace}. Targets {g}/{gt}. Thoda push karna padega, par ho jaayega.",
+        tough: "{h}, {left} baaki. {pace}. Aadha kaam aadhe marks deta hai. Baaki aadha abhi shuru kar.",
+        toxic: "Roast report: {h} padhai, {left} pending, targets {g}/{gt}. {pace}. Sharma ji ka beta yeh dekh ke has raha hai. Main bhi thoda."
+      },
+      low: {
+        sweet: "Abhi {h} hua hai, aur {left} baaki. {pace}. Koi baat nahi, din abhi khatam nahi hua. Ek block abhi, aur dekhte hain kaise speed pakadti hai.",
+        tough: "{h}. Bas? {left} baaki hain, {pace}. Ab excuses nahi, sirf blocks. Start daba.",
+        toxic: "{h}?! Itne mein toh Sharma ji ka beta revision bhi kar leta. {pace}. Targets {g}/{gt}. Rishtedaar abhi se phone karne ki practice kar rahe hain."
       }
-      const nudge = { sweet: "Aaj {h} ho gaya hai, {left} baaki. Chal, agla block?", tough: "{left} baaki hain aaj ke. Baatein kam, padhai zyada.", toxic: "{pace}. Aur hum chat kar rahe hain. Wah." };
-      return fill(nudge[tone], st);
+    };
+    return fill(L[key][tone], st);
+  }
+
+  /* ---------- follow-ups ---------- */
+  const RE_MORE = /^\s*(aur|or|more|phir|fir|then|aage|kaise|how|explain|samjha|detail|elaborate|matlab|means)\b/;
+  const RE_YES = /^\s*(haan|ha|han|yes|yep|ok|okay|theek|thik|chal|done|sure|accha|acha|hmm+)\b/;
+  const RE_NO = /^\s*(nahi|nhi|na|no|nope|mat|nah)\b/;
+  let last = null;
+
+  function followUp(kind, tone, st) {
+    const t = last && TOPICS.find(x => x.id === last);
+    if (kind === "more" && t) {
+      if (t.plan) return planReply(tone, st, "");
+      if (t.progress) return progressReply(tone, st);
+      const pool = (t.more && t.more[tone]) ? t.more[tone].concat(t.body[tone]) : (t.body ? t.body[tone] : t.all);
+      return fill(draw(t.id + ":more:" + tone, pool), st);
+    }
+    if (kind === "yes") return fill(draw("yes:" + tone, T(tone, {
+      sweet: ["Yay! Chal, Start daba, main timer pe nazar rakhunga. Block khatam hone pe milte hain.", "Badhiya. Ek ek step. Start daba aur mujhe block ke baad bata kaisa gaya."],
+      tough: ["Accha. Toh Start dabao. Abhi. Baat baad mein.", "Theek. Ab {focus} minute koi chat nahi."],
+      toxic: ["Haan bola hai, ab haan karke dikha. Start button wahi upar hai, shayad pehchaanta hoga.", "Okay bolna aasaan hai. Chal dekhte hain."]
+    })), st);
+    if (kind === "no") return fill(draw("no:" + tone, T(tone, {
+      sweet: ["Koi baat nahi. Bata kya problem hai, saath mein solve karte hain. Thakan hai, darr hai, ya samajh nahi aa raha?", "Theek hai, force nahi karunga. Par bas 10 minute try karke dekh? Agar phir bhi na ho, toh baat karte hain."],
+      tough: ["Nahi? Toh kab? Kal? Kal bhi yahi bolega. Abhi shuru kar.", "Nahi ka option exam mein nahi milega. Chal."],
+      toxic: ["Nahi? Wow. Rishtedaaron ko bhi yahi jawab dena, 'nahi, padha nahi.'", "Nahi bolna aasaan hai. Result mein bhi yahi aayega phir."]
+    })), st);
+    return null;
+  }
+
+  /* ---------- main ---------- */
+  window.AgniBrain = {
+    reply(text, tone, stIn) {
+      const raw = (text || "").trim();
+      const t = raw.toLowerCase();
+      const now = Date.now();
+      const st = Object.assign({ now, part: partOfDay(new Date(now).getHours()) }, stIn);
+
+      // short follow-ups continue the last topic
+      if (t.length < 25) {
+        const kind = RE_MORE.test(t) ? "more" : RE_YES.test(t) ? "yes" : RE_NO.test(t) ? "no" : null;
+        const f = kind && followUp(kind, tone, st);
+        if (f) return f;
+      }
+
+      const hits = TOPICS.filter(x => x.re.test(t)).sort((a, b) => b.pri - a.pri);
+      const topic = hits[0];
+      if (!topic) {
+        last = null;
+        const fallback = T(tone, {
+          sweet: [
+            "Hmm, yeh main poora samjha nahi, par main sun raha hoon. Mujhse motivation, plan, darr, neend, phone, focus, revision, mock test, kisi bhi cheez pe baat kar sakte hain. Aaj {h} ho chuka hai, {left} baaki. Bata kya chal raha hai?",
+            "Samjha nahi poori tarah, par jo bhi hai, use akele nahi jhelna. Aaj ka status: {h} done, {pace}. Bol, kya chahiye: hype, plan, ya bas thodi baat?"
+          ],
+          tough: [
+            "Seedha bol, kya chahiye: plan, motivation, ya daant? {left} baaki hain, toh lambi kahani baad mein.",
+            "Samjha nahi. Par jo bhi hai, padhai se bada nahi hai abhi. {pace}. Start daba, phir baat."
+          ],
+          toxic: [
+            "Kya? Main samjha nahi, aur shayad tu bhi nahi. {pace}. Isse zyada clear kuch nahi hai abhi.",
+            "Interesting message. Itna creative dimaag padhai mein lagta toh {h} ki jagah 12 hote."
+          ]
+        });
+        return fill(draw("fallback:" + tone, fallback), st);
+      }
+      last = topic.id;
+
+      if (topic.all) return fill(draw(topic.id, topic.all), st);
+      if (topic.plan) return planReply(tone, st, t);
+      if (topic.progress) return progressReply(tone, st);
+
+      let body = draw(topic.id + ":" + tone, topic.body[tone] || topic.body.sweet);
+      // if a second topic was mentioned too, add one line about it
+      const second = hits.find(x => x !== topic && x.body && !x.bare && x.pri < 90);
+      if (second && chance(0.6)) {
+        const s = draw(second.id + ":" + tone, second.body[tone] || second.body.sweet).split(/(?<=[.?!])\s+/)[0];
+        body += " Aur haan, " + s.charAt(0).toLowerCase() + s.slice(1);
+      }
+      if (topic.bare || topic.id === "health") return fill(body, st);  // no roasting closer when they feel unwell
+
+      const parts = [];
+      if (chance(0.75)) parts.push(draw("open:" + tone, OPEN[tone]));
+      parts.push(body);
+      if (chance(0.8)) parts.push(draw("close:" + tone, CLOSE[tone]));
+      return fill(parts.join(" "), st);
     }
   };
 })();

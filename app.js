@@ -67,19 +67,20 @@ function changed(){
 }
 function setSync(t){ $("sync").textContent = t; }
 
-const dk = (d=new Date()) => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+/* Study day: it does NOT change at midnight. It only moves on when you press "End day"
+   (or automatically if a whole calendar day was skipped without opening the page). */
+const calKey = (d=new Date()) => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const parseDay = k => { const [y,m,d]=k.split("-").map(Number); return new Date(y,m-1,d,12); };
+const DAY_CUTOFF_H = 5;  // 12am to 5am still counts as the previous calendar date
+const wakeKey = () => calKey(new Date(Date.now()-DAY_CUTOFF_H*3600e3));
+function shiftDay(k,n){ const d=parseDay(k); d.setDate(d.getDate()+n); return calKey(d); }
+const dk = d => d ? calKey(d) : (S.studyDay || (S.studyDay = wakeKey()));
 function day(k){ if(!S.days[k]) S.days[k]={ms:0,subj:{},goals:[]}; const d=S.days[k]; d.subj=d.subj||{}; d.goals=d.goals||[]; return d; }
 function addMs(k,subj,ms){ if(ms<=0) return; const d=day(k); d.ms+=ms; d.subj[subj]=(d.subj[subj]||0)+ms; }
-function rollover(now){
-  const r=S.running; if(!r) return;
-  let guard=0;
-  while(dk(new Date(r.start))!==dk(new Date(now)) && guard++<60){
-    const mid=new Date(r.start); mid.setHours(24,0,0,0);
-    addMs(dk(new Date(r.start)), r.subj, +mid - r.start);
-    r.start=+mid;
-    changed();
-  }
+function rollover(){
+  if(S.running) return;
+  const w=wakeKey();
+  if(w>=shiftDay(dk(),2)){ S.studyDay=w; S.breakUntil=0; changed(); }
 }
 function studied(k=dk()){ let ms=S.days[k]?S.days[k].ms:0; if(S.running && k===dk()) ms+=Date.now()-S.running.start; return ms; }
 function subjToday(){ const k=dk(); const o=Object.assign({}, S.days[k]?S.days[k].subj:{}); if(S.running) o[S.running.subj]=(o[S.running.subj]||0)+(Date.now()-S.running.start); return o; }
@@ -92,7 +93,7 @@ function hm(ms){ const m=Math.round(Math.max(0,ms)/60000); const h=Math.floor(m/
 const fmtDate = k => parseDay(k).toLocaleDateString("en-GB",{day:"numeric",month:"short"});
 
 /* ---------- mood ---------- */
-function expected(){ const n=new Date(); const h=n.getHours()+n.getMinutes()/60; return Math.min(1,Math.max(0,(h-7)/16))*GOAL_MS; }
+function expected(){ const s=parseDay(dk()); s.setHours(7,0,0,0); const h=(Date.now()-s)/3600e3; return Math.min(1,Math.max(0,h/16))*GOAL_MS; }
 function autoMood(){ const diff=studied()-expected(); if(diff>=-30*60e3) return "sweet"; if(diff>=-2*3600e3) return "tough"; return "toxic"; }
 const tone = () => S.tone==="auto" ? autoMood() : S.tone;
 let lastQ = {};
@@ -267,10 +268,53 @@ function render(){
   else if(S.breakUntil>n){ box.classList.add("break"); $("pomoLabel").textContent="Break"; $("pomoTime").textContent=ms2(S.breakUntil-n); $("pomoHint").textContent="Screen se door. Paani, stretch, aankhein band."; }
   else { box.classList.remove("break"); $("pomoLabel").textContent="Focus block"; const left=S.pomo.focus*60e3-(S.running?n-S.running.blockStart:0); $("pomoTime").textContent=ms2(left); $("pomoHint").textContent=S.running?"Break comes automatically after this block":"Block starts when you press Start"; }
   document.title=(S.running?hms(ms)+" · ":"")+"Mission 6 Jan";
+  renderDay();
 }
+
+/* ---------- end of the study day ---------- */
+let endArm=0;
+function renderDay(){
+  $("dayName").textContent=parseDay(dk()).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
+  const fresh = wakeKey()>dk() && !S.running;
+  const hint=$("dayHint");
+  hint.textContent = fresh ? "New morning? Press Start new day to begin "+fmtDate(wakeKey())+"." : "Keeps counting past midnight until you end it.";
+  hint.style.color = fresh ? "var(--hype)" : "";
+  const armed = Date.now()-endArm < 4000;
+  $("endDayBtn").textContent = armed ? "Tap again to confirm" : (fresh ? "Start new day" : "End day");
+}
+$("endDayBtn").addEventListener("click",()=>{
+  if(Date.now()-endArm >= 4000){ endArm=Date.now(); renderDay(); return; }
+  endArm=0; endDay();
+});
+function endDay(){
+  if(S.running) pause(true);
+  const morning = wakeKey()>dk();  // pressed the next morning, not at bedtime
+  const ms=studied(), next=shiftDay(dk(),1), w=wakeKey();
+  S.studyDay = w>next ? w : next; S.breakUntil=0; changed();
+  lastDay=dk(); doneSaid=false;
+  renderAll();
+  const t=tone(), h=hm(ms), gap=hm(GOAL_MS-ms);
+  const lines = ms>=GOAL_MS ? {
+    sweet:"Din khatam: "+h+". Poore 12! Aaj ka vaada nibha diya. Ab aaraam se so ja, kal phir milte hain.",
+    tough:h+". Vaada poora. Ab 7 ghante ki neend, aur kal phir yahi.",
+    toxic:h+"?! Aaj toh Sharma ji ka beta bhi impressed hai. Ja so ja, legend."
+  } : {
+    sweet:"Din khatam: "+h+". Jo hua, achha hua. Kal thoda aur karenge, theek hai? Good night.",
+    tough:"Aaj "+h+". "+gap+" kam reh gaye. Kal yeh gap bharna hai. Ab so ja.",
+    toxic:h+" aur good night? Kal ka target: aaj ke bache "+gap+" bhi. Sweet dreams."
+  };
+  if(morning) say({
+    sweet:"Good morning! Kal "+h+" hua tha. Naya din, naya mauka. Pehle paani, phir sabse hard topic.",
+    tough:"Naya din. Kal "+h+". Aaj usse zyada. Start daba.",
+    toxic:"Utho, utho. Kal "+h+" hua tha. Aaj Sharma ji ka beta pehle hi 2 ghante kar chuka hai."
+  }[t], t);
+  else say(lines[t], t);
+}
+
 function tick(){
   const n=Date.now();
-  if(dk()!==lastDay){ rollover(n); lastDay=dk(); doneSaid=false; renderGoals(); renderCal(); }
+  rollover();
+  if(dk()!==lastDay){ lastDay=dk(); doneSaid=false; renderAll(); }
   if(S.running && S.pomo.on && n-S.running.blockStart>=S.pomo.focus*60e3){
     pause(true); S.breakUntil=Date.now()+S.pomo.brk*60e3; changed(); chime(); event("brk");
   }
@@ -302,7 +346,7 @@ function prompt(){
   const t=tone();
   return "You are Agni, a little flame mascot who is the motivation coach on a student's study-timer page. The student committed to studying 12 hours every day from 1 Dec until a big exam. "+
   "Current tone: "+TONE_DESC[t]+" Stay in this tone. "+
-  "Talk in Hinglish (Hindi in Latin script mixed with English) like Indian students talk, unless they write only in English. Keep replies short and punchy: 1 to 4 sentences, no lists unless they ask for a plan. "+
+  "Talk in Hinglish (Hindi in Latin script mixed with English) like Indian students talk, unless they write only in English. Sound like a real friend texting, not a bot: react to what they actually said first, then answer, then nudge them back to studying. Usually 3 to 6 sentences; go longer (a short plan, steps, or an explanation) when they ask for a plan, a study method, a concept, or when they're struggling. Vary your openings, never repeat a line you already used in this chat, and ask a short follow-up question when it helps the conversation. "+
   "You don't know their gender: use gender-neutral Hindi (imperatives like 'padh', 'baith', or 'tujhse hoga'), never 'karta/karti' style verbs about them. "+
   "Use the live stats when they help. You may help briefly with study planning or a quick concept, then push them back to studying. "+
   "Even in toxic mode: roast the procrastination, never their looks, intelligence, family, body or worth. No slurs, no swearing. "+
@@ -317,7 +361,7 @@ $("keyForm").addEventListener("submit",e=>{ e.preventDefault(); const k=$("keyIn
 $("keyClear").addEventListener("click",()=>{ apiKey=""; try{ localStorage.removeItem(LSKEY); }catch(e){} $("keyMsg").textContent="Key removed. Back to the offline brain."; renderBrain(); });
 function brainStats(){
   const d=day(dk()), left=Math.max(0,GOAL_MS-studied());
-  return {h:hm(studied()), left:hm(left), leftMs:left, pace:$("pace").textContent, days:$("daysLeft").textContent, g:d.goals.filter(x=>x.done).length, gt:d.goals.length, subj:S.curSubj, subjects:S.subjects.slice(), focus:S.pomo.focus, brk:S.pomo.brk};
+  return {studiedMs:studied(), paceOk:studied()-expected()>=-30*60e3, h:hm(studied()), left:hm(left), leftMs:left, pace:$("pace").textContent, days:$("daysLeft").textContent, g:d.goals.filter(x=>x.done).length, gt:d.goals.length, subj:S.curSubj, subjects:S.subjects.slice(), focus:S.pomo.focus, brk:S.pomo.brk};
 }
 async function gemini(hist){
   const contents=hist.map(m=>({role:m.role==="user"?"user":"model", parts:[{text:m.content}]}));
