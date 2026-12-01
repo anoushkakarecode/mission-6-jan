@@ -354,23 +354,47 @@ function prompt(){
 }
 /* --- AI: Gemini free tier if a key is saved, otherwise the offline brain --- */
 const LSKEY="mission6jan.geminiKey", LSMODEL="mission6jan.geminiModel";
-let apiKey="", model="gemini-2.5-flash";
-try{ apiKey=localStorage.getItem(LSKEY)||""; model=localStorage.getItem(LSMODEL)||model; }catch(e){}
+let apiKey="", model="";  // empty model = ask Google which models this key can use and pick one
+try{ apiKey=localStorage.getItem(LSKEY)||""; model=localStorage.getItem(LSMODEL)||""; if(model==="gemini-2.5-flash") model=""; }catch(e){}
 function renderBrain(){ const c=$("brainChip"); c.textContent=apiKey?"Gemini":"Offline brain"; c.className="chip "+(apiKey?"good":""); $("modelIn").value=model; $("keyIn").value=""; $("keyIn").placeholder=apiKey?"Key saved (paste a new one to replace)":"Paste Gemini API key"; }
-$("keyForm").addEventListener("submit",e=>{ e.preventDefault(); const k=$("keyIn").value.trim(); const m=$("modelIn").value.trim()||"gemini-2.5-flash"; if(k) apiKey=k; model=m; try{ localStorage.setItem(LSKEY,apiKey); localStorage.setItem(LSMODEL,model); }catch(err){} $("keyMsg").textContent=apiKey?"Saved. Agni now replies with Gemini.":"Model saved. Add a key to switch from the offline brain."; renderBrain(); });
+$("keyForm").addEventListener("submit",e=>{ e.preventDefault(); const k=$("keyIn").value.trim(); const m=$("modelIn").value.trim(); if(k) apiKey=k; model=m; try{ localStorage.setItem(LSKEY,apiKey); localStorage.setItem(LSMODEL,model); }catch(err){} $("keyMsg").textContent=apiKey?"Saved. Agni now replies with Gemini.":"Model saved. Add a key to switch from the offline brain."; renderBrain(); });
 $("keyClear").addEventListener("click",()=>{ apiKey=""; try{ localStorage.removeItem(LSKEY); }catch(e){} $("keyMsg").textContent="Key removed. Back to the offline brain."; renderBrain(); });
 function brainStats(){
   const d=day(dk()), left=Math.max(0,GOAL_MS-studied());
   return {studiedMs:studied(), paceOk:studied()-expected()>=-30*60e3, h:hm(studied()), left:hm(left), leftMs:left, pace:$("pace").textContent, days:$("daysLeft").textContent, g:d.goals.filter(x=>x.done).length, gt:d.goals.length, subj:S.curSubj, subjects:S.subjects.slice(), focus:S.pomo.focus, brk:S.pomo.brk};
 }
-async function gemini(hist){
-  const contents=hist.map(m=>({role:m.role==="user"?"user":"model", parts:[{text:m.content}]}));
-  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
-    method:"POST", headers:{"Content-Type":"application/json","x-goog-api-key":apiKey},
-    body:JSON.stringify({systemInstruction:{parts:[{text:prompt()}]}, contents, generationConfig:{temperature:1, maxOutputTokens:1024}})
-  });
+const GAPI="https://generativelanguage.googleapis.com/v1beta/";
+async function gfetch(url, opts){
+  const r=await fetch(url, Object.assign({}, opts, {headers:Object.assign({"x-goog-api-key":apiKey}, opts&&opts.headers)}));
   const j=await r.json().catch(()=>({}));
   if(!r.ok){ const err=new Error((j.error&&j.error.message)||("HTTP "+r.status)); err.status=r.status; throw err; }
+  return j;
+}
+async function pickModel(){
+  const j=await gfetch(GAPI+"models?pageSize=200");
+  const names=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name.replace(/^models\//,""))
+    .filter(n=>/^gemini/.test(n) && !/(image|tts|audio|live|embed|vision|robotics|computer|native|thinking)/.test(n));
+  const score=n=>{ let s=0; const v=n.match(/gemini-(\d+(?:\.\d+)?)/); if(v) s+=parseFloat(v[1])*100; if(/flash/.test(n)) s+=1000; if(/lite/.test(n)) s-=300; if(/pro/.test(n)) s-=500; if(/latest/.test(n)) s+=50; if(/(preview|exp)/.test(n)) s-=60; return s; };
+  names.sort((a,b)=>score(b)-score(a));
+  if(!names.length){ const err=new Error("No chat models available for this key"); err.status=404; throw err; }
+  return names[0];
+}
+async function autoModel(){
+  model=await pickModel();
+  try{ localStorage.setItem(LSMODEL, model); }catch(e){}
+  $("modelIn").value=model; $("keyMsg").textContent="Using "+model+" (picked automatically).";
+}
+async function gemini(hist){
+  if(!model) await autoModel();
+  try{ return await callModel(hist); }
+  catch(e){ if(e.status!==404) throw e; await autoModel(); return await callModel(hist); }
+}
+async function callModel(hist){
+  const contents=hist.map(m=>({role:m.role==="user"?"user":"model", parts:[{text:m.content}]}));
+  const j=await gfetch(GAPI+"models/"+encodeURIComponent(model)+":generateContent",{
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({systemInstruction:{parts:[{text:prompt()}]}, contents, generationConfig:{temperature:1, maxOutputTokens:2048}})
+  });
   const parts=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
   const text=parts.map(p=>p.text||"").join("").trim();
   if(!text) throw new Error("Empty reply");
@@ -392,7 +416,7 @@ async function send(text){
     say(reply.length<220?reply:pick(tone()));
   }catch(e){
     const reply=offline(); bubble.textContent=reply; chat.push({role:"assistant",content:reply}); saveChat();
-    const why = e.status===429 ? "Gemini's free limit is used up for now, so the offline brain answered." : (e.status===400||e.status===401||e.status===403) ? "Gemini rejected the key or model name. Check them in \"Connect a free AI\". The offline brain answered." : e.status===404 ? "Gemini doesn't know that model name. Try gemini-2.5-flash or gemini-2.0-flash." : "Couldn't reach Gemini (are you offline?), so the offline brain answered.";
+    const why = e.status===429 ? "Gemini's free limit is used up for now, so the offline brain answered." : (e.status===400||e.status===401||e.status===403) ? "Gemini rejected the key or model name. Check them in \"Connect a free AI\". The offline brain answered." : e.status===404 ? "Couldn't find a Gemini chat model for this key. Clear the Model box so it picks one automatically." : "Couldn't reach Gemini (are you offline?), so the offline brain answered.";
     addMsg("note", why);
   }finally{ busy=false; $("sendBtn").textContent="Send"; }
 }

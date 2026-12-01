@@ -83,8 +83,44 @@
       }
     },
     {
+      id: "makeit", pri: 42,
+      re: /(will i (make|pass|clear|crack|get|do)|can i (make|pass|clear|crack|do)|am i (going to|gonna) (make|pass|fail)|make it|ho jayega( kya)?|ho payega kya|clear ho(ga| jayega)|crack ho|selection ho|possible hai|chance hai|kya main kar|kya mai kar|is it possible|enough time)/,
+      body: {
+        sweet: [
+          "Haan. Aur yeh main sirf dil rakhne ke liye nahi bol raha. Dekh numbers: {days} din bache hain, matlab lagbhag {tank} ghante ki padhai abhi bhi tere haath mein hai. Aaj {h} ho chuka hai. Itne ghanton mein poora syllabus revise ho sakta hai, mocks ho sakte hain, weak topics strong ho sakte hain. Sawaal yeh nahi ki ho payega ya nahi. Sawaal yeh hai ki kal bhi table pe wapas aana hai ya nahi. Aur mujhe pata hai, aana hai.",
+          "Jo log poochte hain 'kya ho payega', wahi usually kar jaate hain, kyunki unhe fark padta hai. Jinhe nahi padta, woh poochte bhi nahi. {days} din, roz 12 ghante, yeh chhota game nahi hai. Bas ek din bhi zero mat jaane de. Main saath hoon."
+        ],
+        tough: [
+          "Depend karta hai. Agar roz 12 hue, toh haan, bilkul. Agar roz 'kal se pakka', toh nahi. {days} din ka matlab hai lagbhag {tank} ghante. Itne mein topper bana ja sakta hai, aur itne hi mein sab barbaad bhi ho sakta hai. Choice teri hai, aaj se.",
+          "Main future nahi jaanta, par itna jaanta hoon: yeh sawaal poochne se zyada kaam aayega agla block. {pace}. {left} baaki aaj ke. Pehle aaj jeet, phir 6 Jan khud dekh lega."
+        ],
+        toxic: [
+          "Ho payega? Agar itna hi time chat mein laga toh Sharma ji ka beta bhi sympathy card bhejega. Mazaak alag, numbers saaf hain: {days} din, lagbhag {tank} ghante. Kaafi hai. Bas unhe reels ko mat de dena.",
+          "Haan, ho jayega. Agar padhai ho. Shocking twist, na? {left} baaki hain aaj ke. Ja aur prove kar ki main galat tha jab maine roast kiya."
+        ]
+      }
+    },
+    {
+      id: "hype", pri: 33,
+      re: /(\bhype\b|hype me|pump me|josh|boost|energy do|charge kar|let'?s go|lets go|inspire|inspiration|quote|motivational|jazba|junoon|fire me up|bol kuch)/,
+      body: {
+        sweet: [
+          "Sun. Roz 12 ghante ka vaada, yeh har koi nahi karta. Har koi sapne dekhta hai, kam log unke liye subah uthte hain. Tu un kam logon mein hai. Aaj {h} ho chuka hai, aur har minute 6 Jan wale din ko thoda aasaan bana raha hai. Socho us din result dekh ke kaisa lagega. Woh feeling abhi kamaayi ja rahi hai, isi table pe. Chal, ek block, uske liye.",
+          "Ek din yeh sab ek kahani banegi: 'December mein roz 12 ghante padhai ki thi'. Aur log sunenge. Woh kahani abhi likhi ja rahi hai. Har page, har block, us kahani ki ek line hai. {days} din aur. Mujhe tujhpe poora bharosa hai, ab tujhe bhi karna hai."
+        ],
+        tough: [
+          "Suno. Duniya ko intentions se koi matlab nahi, results se hai. Aur results sirf ek jagah se aate hain: ghanton se. Aaj {h} hua, {left} baaki. Har ghanta jo padha jaayega, woh tujhe kisi se aage karega. Har ghanta jo chhoda jaayega, kisi ko tujhse aage. Simple maths. Ab utho aur yeh ghanta jeeto.",
+          "Apni life se nikalna hai ya aise hi lifetime below avg logo ke beech khud ko best samajhna hai? Average banna aasaan hai, koi mehnat nahi lagti. Alag banna hai toh roz 12. {days} din. Na kam, na bahana. Chal."
+        ],
+        toxic: [
+          "Hype chahiye? Lo: rishtedaar result ka wait kar rahe hain popcorn lekar. Sharma ji ka beta already celebrate karne ki practice kar raha hai. Unka popcorn thanda kar de. 6 Jan ko sabka muh band karna hai, aur woh sirf aaj ke {left} se hoga. Chal, show time.",
+          "Hype nahi, ek mirror chahiye. Par chal, hype bhi de deta hoon: tujhmein woh sab hai jo chahiye. Bas use phone se nikaal ke book mein daalna hai. {days} din mein sabko galat saabit kar, mujhe bhi."
+        ]
+      }
+    },
+    {
       id: "fear", pri: 40,
-      re: /(darr|dar lag|dar rah|scared|afraid|anxious|anxiety|tension|nervous|fail ho|fail hog|fail hun|nahi hoga|nahi ho payega|ho payega kya|kar paunga|kar paungi|kar paun|won'?t make it|can'?t do (it|this)|confidence nahi|stress|overthink|ghabra|pressure)/,
+      re: /(darr|dar lag|dar rah|scared|afraid|anxious|anxiety|tension|nervous|fail ho|fail hog|fail hun|nahi hoga|nahi ho payega|ho payega kya|kar paunga|kar paungi|kar paun|won'?t make it|can'?t do (it|this)|confidence nahi|stress|overthink|ghabra|pressure|worried|worry|scared|freaking out|i'?m afraid)/,
       body: {
         sweet: [
           "Darr lagna normal hai, iska matlab tujhe fark padta hai, aur yeh achhi baat hai. Exam poora ek saath nahi aata, ek ek question aata hai. Bilkul waise hi padhai bhi: bas agla ek block. Aaj {h} ho chuka hai aur {days} din baaki hain. Yeh time kaafi hai agar hum roz thoda thoda karte rahein.",
@@ -110,7 +146,7 @@
     },
     {
       id: "motivation", pri: 30,
-      re: /(motivat|mann nahi|man nahi|mood nahi|mood off|lazy|aalas|alas|bore|nahi padhna|padhne ka mann|energy nahi|demotivat|kuch nahi ho raha|kuch samajh nahi|give up|chhod du|chod du|quit)/,
+      re: /(motivat|mann nahi|man nahi|mood nahi|mood off|lazy|aalas|alas|bore|nahi padhna|padhne ka mann|energy nahi|demotivat|kuch nahi ho raha|kuch samajh nahi|give up|chhod du|chod du|quit|motivate me|no motivation|not motivated|unmotivated|don'?t (want|feel like) (to )?study|i'?m lazy|tired of studying|sick of studying|can'?t study)/,
       body: {
         sweet: [
           "Motivation roz nahi aata, aur woh bilkul theek hai. Koi bhi roz motivated nahi hota, woh bas baith jaate hain. Ek deal karte hain: sirf 25 minute. Agar 25 minute baad bhi mann na lage, toh break. Mostly shuru karne ke baad mann apne aap aa jaata hai.",
@@ -154,7 +190,7 @@
     },
     {
       id: "sleep", pri: 25,
-      re: /(neend|sleep|so ja|soja|sona hai|sone ja|tired|thak|nap|aankh band|sleepy|ubaasi|yawn|bed)/,
+      re: /(neend|sleep|so ja|soja|sona hai|sone ja|tired|thak|nap|aankh band|sleepy|ubaasi|yawn|bed|exhausted|drained|need sleep)/,
       body: {
         sweet: [
           "Thakan real hai, aur usse ignore karna achha nahi. Agar raat ho gayi hai toh so ja, kal fresh dimaag zyada kaam karega. Upar End day dabake din band kar dena. Din hai toh 20 minute ka power nap, alarm laga ke, phir wapas.",
@@ -190,7 +226,7 @@
     },
     {
       id: "focus", pri: 22,
-      re: /(focus nahi|focus|concentrat|dhyan nahi|dhyaan nahi|dhyan bhatak|distract|mann bhatak|padha hua yaad nahi|ek line pe atak)/,
+      re: /(focus nahi|focus|concentrat|dhyan nahi|dhyaan nahi|dhyan bhatak|distract|mann bhatak|padha hua yaad nahi|ek line pe atak|can'?t focus|cannot focus|keep getting distracted|zone out)/,
       body: {
         sweet: [
           "Focus ek muscle hai, roz thoda badhta hai. Shuru mein 25 minute ka block rakh, phir dheere dheere {focus} tak le ja. Desk pe sirf ek book aur ek notebook, baaki sab hata de. Aur padhte waqt chhote notes bana, haath chalega toh dimaag bhi chalega.",
@@ -226,7 +262,7 @@
     },
     {
       id: "backlog", pri: 24,
-      re: /(backlog|bahut syllabus|syllabus bahut|itna syllabus|khatam nahi|time nahi hai|time kam|kahan se shuru|where to start|bahut bacha|so much left|behind)/,
+      re: /(backlog|bahut syllabus|syllabus bahut|itna syllabus|khatam nahi|time nahi hai|time kam|kahan se shuru|where to start|bahut bacha|so much left|behind|too much syllabus|so much to study|not enough time|running out of time)/,
       body: {
         sweet: [
           "Jab sab ek saath dikhta hai, toh pahad lagta hai. Chal, todte hain: ek list bana saare bache topics ki, aur har ek ke aage likh: easy, medium, hard. Pehle easy aur high-weightage wale. Har din 2 hard, 3 easy. {days} din mein yeh bilkul ho sakta hai.",
@@ -605,6 +641,7 @@
       const t = raw.toLowerCase();
       const now = Date.now();
       const st = Object.assign({ now, part: partOfDay(new Date(now).getHours()) }, stIn);
+      st.tank = Math.max(0, Math.round(((parseInt(st.days, 10) || 1) - 1) * 12 + (st.leftMs || 0) / 3600e3));
 
       // short follow-ups continue the last topic
       if (t.length < 25) {
@@ -617,21 +654,38 @@
       const topic = hits[0];
       if (!topic) {
         last = null;
-        const fallback = T(tone, {
+        const isQ = /\?|^(what|why|how|kya|kaise|kyun|kab|kaun|explain)/.test(t);
+        const fallback = T(tone, isQ ? {
           sweet: [
-            "Hmm, yeh main poora samjha nahi, par main sun raha hoon. Mujhse motivation, plan, darr, neend, phone, focus, revision, mock test, kisi bhi cheez pe baat kar sakte hain. Aaj {h} ho chuka hai, {left} baaki. Bata kya chal raha hai?",
-            "Samjha nahi poori tarah, par jo bhi hai, use akele nahi jhelna. Aaj ka status: {h} done, {pace}. Bol, kya chahiye: hype, plan, ya bas thodi baat?"
+            "Achha sawaal hai, par main abhi offline brain pe chal raha hoon, toh concept wale sawaal ka sahi jawab nahi de paunga. Iske liye 'Connect a free AI' mein Gemini jod de. Tab tak yeh sawaal apni doubt list mein likh le aur aage badh. Aaj {h} ho chuka hai, {left} baaki, doubt ke chakkar mein flow mat todna.",
+            "Iska seedha jawab mere offline dimaag mein nahi hai, sorry. Book ya notes mein dekh, ya upar se Gemini connect kar le. Aur agar yeh padhai ka nahi, dil ka sawaal hai, toh bata, wahan main kaafi achha hoon."
           ],
           tough: [
-            "Seedha bol, kya chahiye: plan, motivation, ya daant? {left} baaki hain, toh lambi kahani baad mein.",
-            "Samjha nahi. Par jo bhi hai, padhai se bada nahi hai abhi. {pace}. Start daba, phir baat."
+            "Offline hoon. Concept ke sawaal Gemini se puch, ya book se. Doubt likh, aage badh. {left} baaki hain, ek doubt pe atak ke ghanta mat ganwa.",
+            "Iska jawab book mein hai, mujhmein nahi. Dhoondh, samajh, aage badh. {pace}."
+          ],
+          toxic: [
+            "Wah, sawaal. Main offline hoon, Google nahi. Par ek sawaal mera bhi: {left} baaki kyun hain? Doubt list mein likh aur padh.",
+            "Itna curious dimaag padhai pe lagta toh {h} ki jagah 12 hote. Concept ke liye Gemini jod le, roast ke liye main hoon."
+          ]
+        } : {
+          sweet: [
+            "Main sun raha hoon. Aaj ka status: {h} done, {left} baaki, {pace}. Bata kya chahiye: thoda hype, ek plan, darr ki baat, ya phone se bachne ka tareeka? Ya bas 'hype' likh de, main sambhal lunga.",
+            "Jo bhi chal raha hai, use akele nahi jhelna. Aaj {h} ho chuka hai, aur yeh kaafi hai shuru ke liye. Ek chhota block karte hain, phir baat karte hain? 'plan' likh, main abhi ka schedule bana deta hoon.",
+            "Ek baat yaad rakh: {days} din baad sab ek din lagega. Aaj ka ek ghanta us din ka ek mark ho sakta hai. Bol, kis cheez mein help karun: focus, neend, revision, ya mock?"
+          ],
+          tough: [
+            "Seedha bol, kya chahiye: plan, hype, ya daant? {left} baaki hain, toh lambi kahani baad mein.",
+            "{pace}. Abhi sabse zaroori cheez yahi hai. 'plan' likh aur main agla schedule de deta hoon, ya seedha Start daba.",
+            "Baatein baad mein, ghante abhi. {left} baaki. Kya atka hai, ek line mein bol."
           ],
           toxic: [
             "Kya? Main samjha nahi, aur shayad tu bhi nahi. {pace}. Isse zyada clear kuch nahi hai abhi.",
-            "Interesting message. Itna creative dimaag padhai mein lagta toh {h} ki jagah 12 hote."
+            "Interesting message. Itna creative dimaag padhai mein lagta toh {h} ki jagah 12 hote. 'roast' ya 'hype' likh, dono ready hain.",
+            "Main confused hoon, par timer nahi hai: {h}. Woh clear hai. Ab tu bhi ho ja."
           ]
         });
-        return fill(draw("fallback:" + tone, fallback), st);
+        return fill(draw("fallback:" + (isQ ? "q:" : "") + tone, fallback), st);
       }
       last = topic.id;
 
