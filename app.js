@@ -57,7 +57,7 @@ const MOUTH = {sweet:"M50 104 Q60 114 70 104", tough:"M51 107 L69 107", toxic:"M
 const BROWS = {sweet:"M42 79 L54 79 M66 79 L78 79", tough:"M42 79 L54 82 M66 82 L78 79", toxic:"M42 75 L55 83 M65 83 L78 75"};
 
 /* ---------- state ---------- */
-function defaults(){ return {v:1, examDate:"2027-01-06", days:{}, running:null, subjects:["Theory","Practice questions","Revision","Mock test"], curSubj:"Theory", tone:"auto", pomo:{on:true,focus:50,brk:10}, breakUntil:0, updatedAt:0}; }
+function defaults(){ return {v:1, examDate:"2027-01-06", days:{}, running:null, subjects:["Theory","Practice questions","Revision","Mock test"], curSubj:"Theory", missions:[], tone:"auto", pomo:{on:true,focus:50,brk:10}, breakUntil:0, updatedAt:0}; }
 let S = defaults();
 try { const raw = localStorage.getItem(LS); if (raw) S = Object.assign(defaults(), JSON.parse(raw)); } catch(e){}
 
@@ -183,6 +183,168 @@ function renderGoals(){
   $("goalCount").textContent = d.goals.filter(g=>g.done).length+"/"+d.goals.length;
 }
 $("goalForm").addEventListener("submit",e=>{ e.preventDefault(); const v=$("goalIn").value.trim(); if(!v) return; day(dk()).goals.push({t:v,done:false}); $("goalIn").value=""; changed(); renderGoals(); });
+
+/* ---------- missions: bigger goals with a deadline, plus a score log ---------- */
+const dayDiff = (a,b) => Math.round((parseDay(b)-parseDay(a))/864e5);
+const fmtShort = k => parseDay(k).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
+const r1 = x => Math.round(x*10)/10;
+function mFmt(m,v){ return m.max ? r1(v)+"/"+m.max : String(r1(v)); }
+function mPct(m,v){ return m.max ? v/m.max*100 : v; }
+function mInfo(m){
+  const today=dk(), total=dayDiff(m.start,m.due)+1, left=dayDiff(today,m.due)+1;  // days left, counting today
+  const used=Math.min(total,Math.max(1,dayDiff(m.start,today)+1));
+  const remain=Math.max(0,m.n-m.done), won=m.done>=m.n;
+  const need=left>0?Math.ceil(remain/left):remain;
+  const expect=Math.round(m.n*used/total*10)/10;                // where you'd be by tonight on an even pace
+  let when, cls="";
+  if(won){ when="Done"; cls="good"; }
+  else if(left<=0){ when="Overdue by "+(1-left)+" day"+(left<0?"s":""); cls="bad"; }
+  else if(left===1){ when="Due tonight"; cls="warn"; }
+  else { when=left+" days left"; cls=left<=2?"warn":""; }
+  return {total,left,used,remain,won,need,expect,when,cls,over:!won&&left<=0};
+}
+function mTrend(m){
+  const xs=(m.scores||[]).map(s=>mPct(m,s.v)), n=xs.length;
+  if(!n) return {n:0, verdict:"none"};
+  const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+  const raw=m.scores.map(s=>s.v), last=raw[n-1], best=Math.max(...raw), worst=Math.min(...raw), mean=avg(raw);
+  if(n<2) return {n,last,best,worst,mean,verdict:"few"};
+  const k=Math.max(1,Math.min(3,Math.floor(n/2)));
+  const early=avg(xs.slice(0,k)), recent=avg(xs.slice(-k));
+  // least-squares slope, per attempt
+  const mx=(n-1)/2, my=avg(xs); let num=0, den=0; xs.forEach((y,i)=>{ num+=(i-mx)*(y-my); den+=(i-mx)*(i-mx); });
+  const slope=den?num/den:0, change=recent-early;
+  const tol=m.max?4:Math.max(0.5,Math.abs(my)*0.05);           // 4 percentage points, or 5% of a raw score
+  const verdict = change>tol||(slope*(n-1)>tol&&change>=0) ? "up" : change< -tol||(slope*(n-1)< -tol&&change<=0) ? "down" : "flat";
+  const prev=raw[n-2];
+  return {n,last,prev,best,worst,mean,early,recent,change,slope,verdict,k};
+}
+function mTrendText(m,tr){
+  if(tr.verdict==="none") return "No scores yet. Add one after each attempt.";
+  if(tr.verdict==="few") return "First score: "+mFmt(m,tr.last)+". One more and the trend shows up.";
+  const unit=m.max?" pts":"", d=r1(Math.abs(tr.change));
+  const span="first "+tr.k+" vs last "+tr.k;
+  if(tr.verdict==="up") return "Growing: up "+d+(m.max?"%":unit)+" ("+span+"). Best "+mFmt(m,tr.best)+".";
+  if(tr.verdict==="down") return "Dipping: down "+d+(m.max?"%":unit)+" ("+span+"). Best was "+mFmt(m,tr.best)+".";
+  return "Flat: within "+d+(m.max?"%":unit)+" ("+span+"). Average "+mFmt(m,tr.mean)+".";
+}
+function sparkSvg(m){
+  const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
+  const W=300, H=84, P=10; svg.setAttribute("viewBox","0 0 "+W+" "+H); svg.setAttribute("preserveAspectRatio","none");
+  const xs=(m.scores||[]).map(s=>s.v), n=xs.length;
+  svg.setAttribute("role","img");
+  svg.setAttribute("aria-label", n ? "Scores: "+xs.map(v=>mFmt(m,v)).join(", ") : "No scores yet");
+  const mk=(tag,attrs)=>{ const e=document.createElementNS(ns,tag); for(const a in attrs) e.setAttribute(a,attrs[a]); svg.append(e); return e; };
+  if(!n){ const t=mk("text",{x:W/2,y:H/2+4,"text-anchor":"middle",fill:"var(--muted)","font-size":"12"}); t.textContent="Your score line appears here"; return svg; }
+  let lo=m.max?0:Math.min(...xs), hi=m.max?m.max:Math.max(...xs);
+  if(hi-lo<1e-9){ lo-=1; hi+=1; }
+  const X=i=>n===1?W/2:P+i*(W-2*P)/(n-1), Y=v=>H-P-(v-lo)/(hi-lo)*(H-2*P);
+  [0.5].forEach(f=>mk("line",{x1:P,x2:W-P,y1:Y(lo+(hi-lo)*f),y2:Y(lo+(hi-lo)*f),stroke:"var(--line)","stroke-dasharray":"3 4"}));
+  if(n>1){
+    const pts=xs.map((v,i)=>X(i)+","+Y(v)).join(" ");
+    mk("polygon",{points:X(0)+","+(H-P)+" "+pts+" "+X(n-1)+","+(H-P),fill:"rgba(124,92,255,.14)"});
+    mk("polyline",{points:pts,fill:"none",stroke:"var(--focus)","stroke-width":"2.5","stroke-linejoin":"round","stroke-linecap":"round","vector-effect":"non-scaling-stroke"});
+    // trend line (least squares)
+    const mx=(n-1)/2, my=xs.reduce((a,b)=>a+b,0)/n; let num=0,den=0; xs.forEach((y,i)=>{num+=(i-mx)*(y-my);den+=(i-mx)*(i-mx);});
+    const sl=den?num/den:0, tr=mTrend(m).verdict;
+    mk("line",{x1:X(0),y1:Y(my-sl*mx),x2:X(n-1),y2:Y(my+sl*mx),stroke:tr==="up"?"var(--ok)":tr==="down"?"var(--tough)":"var(--hype)","stroke-width":"1.5","stroke-dasharray":"5 4","vector-effect":"non-scaling-stroke",opacity:".9"});
+  }
+  const best=Math.max(...xs);
+  xs.forEach((v,i)=>mk("circle",{cx:X(i),cy:Y(v),r:i===n-1?4.5:3,fill:v===best?"var(--hype)":"var(--focus)",stroke:"var(--card)","stroke-width":"1.5"}));
+  return svg;
+}
+const MSAY = {
+  first:{sweet:["Pehla score aa gaya: {s}. Yeh baseline hai, yahan se sirf upar.","{s} se shuruaat. Achha hai ki likh liya, ab growth dikhegi."], tough:["Baseline: {s}. Ab har attempt isse upar hona chahiye.","{s}. Noted. Agla isse kam nahi aana chahiye."], toxic:["{s}. Theek hai, ab pata chal gaya kahan se shuru kar rahe hain. Neeche mat jaana bas.","{s}. Starting point. Ab dekhte hain yeh rocket hai ya pathar."]},
+  up:{sweet:["{p} se {s}! Badh raha hai, dekh. Yehi method chalu rakh.","{s}! Pichhli baar {p} tha. Dekha? Mehnat dikh rahi hai.","Upar gaya: {p} se {s}. Main sach mein khush hoon."], tough:["{p} se {s}. Achha. Ab isko normal bana, fluke nahi.","{s}. Upar hai. Ab yahi floor hai, isse neeche nahi.","Improvement: {p} se {s}. Celebrate baad mein, agla attempt abhi."], toxic:["{p} se {s}? Arey, improvement? Sharma ji ka beta nervous ho gaya.","{s}?! Score badh raha hai aur main roast dhoondh raha hoon. Mil nahi raha.","{p} se {s}. Rishtedaaron ko abhi mat batana, nazar lag jayegi."]},
+  same:{sweet:["Phir se {s}. Steady hai, ab bas ek chhota push.","{s} dobara. Consistent hai, ab ek level upar chalein?"], tough:["{s} phir se. Same method, same result. Kuch badal.","{s} again. Plateau hai. Galtiyan dekh, tabhi aage badhega."], toxic:["{s} again. Copy paste score. Kuch naya try kar le.","Wahi {s}. Score bhi bore ho raha hai, tu nahi?"]},
+  down:{sweet:["{p} se {s}, thoda gira. Koi baat nahi, galtiyan dekh, agla better hoga.","{s} aaya, pichhli baar {p}. Ek kharab attempt se kuch nahi badalta. Kya alag tha is baar?"], tough:["{p} se {s}. Gira hai. Analysis kar, kyun. Abhi, agla attempt se pehle.","{s}, {p} se neeche. Jaldi kiya ya samjha nahi? Pata kar, phir agla."], toxic:["{p} se {s}? Score bhi break pe chala gaya kya? Galtiyan check kar aur wapas aa.","{s}. {p} se neeche. Graph bhi sochta hai 'yeh kya ho raha hai'. Galtiyan dekh."]},
+  won:{sweet:["Mission \"{t}\" complete! {n}/{n}. Proud of you, seriously."], tough:["\"{t}\": {n}/{n} done. Yahi chahiye tha. Agla mission."], toxic:["\"{t}\" poora?! {n}/{n}?! Kaun ho tum. Chal, aaj ka roast cancel."]}
+};
+const mLast={};
+function mSay(kind,vars){ const arr=MSAY[kind][tone()]; let i=Math.floor(Math.random()*arr.length); if(arr.length>1&&i===mLast[kind]) i=(i+1)%arr.length; mLast[kind]=i; say(arr[i].replace(/\{(\w+)\}/g,(_,k)=>vars[k]!==undefined?vars[k]:"")); }
+function mCheckWon(m,wasWon){
+  const won=m.done>=m.n;
+  if(won && !wasWon){ m.wonAt=dk(); mSay("won",{t:m.t,n:m.n}); confetti(); fanfare(); }
+  if(!won) delete m.wonAt;
+}
+let mArm=null;
+function renderMissions(){
+  const box=$("missions"); box.textContent="";
+  S.missions=S.missions||[];
+  const list=S.missions.slice().sort((a,b)=>(a.done>=a.n)-(b.done>=b.n) || a.due.localeCompare(b.due));
+  $("mCount").textContent = S.missions.length ? S.missions.filter(m=>m.done>=m.n).length+"/"+S.missions.length+" done" : "";
+  if(!list.length){ const e=document.createElement("div"); e.className="mempty muted"; e.textContent="No missions yet. Try: \"MICA passages\", how many 10, in days 3, score out of 10."; box.append(e); return; }
+  list.forEach(m=>{
+    const I=mInfo(m), tr=mTrend(m);
+    const card=document.createElement("article"); card.className="mission"+(I.won?" won":I.over?" over":"");
+    // header
+    const hd=document.createElement("div"); hd.className="mh";
+    const h=document.createElement("h3"); h.textContent=m.t;
+    const chip=document.createElement("span"); chip.className="chip "+I.cls; chip.textContent=I.when; chip.title="Due "+fmtShort(m.due);
+    const x=document.createElement("button"); x.className="x"+(mArm===m.id?" armed":""); x.textContent="×";
+    x.setAttribute("aria-label", mArm===m.id ? "Tap again to delete "+m.t : "Delete mission "+m.t);
+    x.title = mArm===m.id ? "Tap again to delete" : "Delete";
+    x.addEventListener("click",()=>{ if(mArm===m.id){ S.missions=S.missions.filter(y=>y.id!==m.id); mArm=null; changed(); } else { mArm=m.id; setTimeout(()=>{ if(mArm===m.id){ mArm=null; renderMissions(); } },4000); } renderMissions(); });
+    hd.append(h,chip,x);
+    // progress
+    const pr=document.createElement("div"); pr.className="mprog";
+    const num=document.createElement("span"); num.className="num"; num.textContent=m.done+"/"+m.n;
+    const bar=document.createElement("div"); bar.className="mbar";
+    const fill=document.createElement("i"); fill.style.width=Math.min(100,m.done/m.n*100)+"%";
+    const mark=document.createElement("b"); mark.style.left="calc("+Math.min(100,I.expect/m.n*100)+"% - 1px)"; mark.title="Even pace: "+I.expect+" by tonight";
+    bar.append(fill); if(!I.won) bar.append(mark);
+    const steps=document.createElement("div"); steps.className="msteps";
+    [["−",-1],["+1",1]].forEach(([lbl,dir])=>{ const b=document.createElement("button"); b.className="btn small"; b.type="button"; b.textContent=lbl; b.setAttribute("aria-label",(dir>0?"Add one to ":"Remove one from ")+m.t);
+      b.addEventListener("click",()=>{ const was=m.done>=m.n; m.done=Math.max(0,m.done+dir); mCheckWon(m,was); changed(); renderMissions(); }); steps.append(b); });
+    pr.append(num,bar,steps);
+    const pace=document.createElement("div"); pace.className="mpace";
+    if(I.won){ pace.classList.add("ok"); pace.textContent="Mission complete"+(m.wonAt?" on "+fmtShort(m.wonAt):"")+". Legend behaviour."; }
+    else if(I.over){ pace.classList.add("bad"); pace.textContent=I.remain+" still to go and the deadline ("+fmtShort(m.due)+") has passed. Finish it today."; }
+    else { const ahead=m.done>=I.expect; pace.classList.add(ahead?"ok":"bad");
+      pace.textContent=(ahead?"On pace. ":"Behind the even pace ("+I.expect+" by tonight). ")+"Need "+I.need+"/day for "+I.left+" day"+(I.left>1?"s":"")+" to finish by "+fmtShort(m.due)+"."; }
+    // scores
+    const ch=document.createElement("div"); ch.className="mchart";
+    ch.append(sparkSvg(m));
+    const trow=document.createElement("div"); trow.className="mtrend";
+    if(tr.n>=2){ const c=document.createElement("span"); c.className="chip "+tr.verdict; c.textContent=tr.verdict==="up"?"↑ Growing":tr.verdict==="down"?"↓ Dipping":"→ Flat"; trow.append(c); }
+    const tt=document.createElement("span"); tt.className="muted"; tt.textContent=mTrendText(m,tr); trow.append(tt);
+    ch.append(trow);
+    if(tr.n){ const sc=document.createElement("div"); sc.className="mscores";
+      m.scores.slice(-12).forEach(s=>{ const e=document.createElement("span"); if(s.v===tr.best) e.className="best"; e.textContent=mFmt(m,s.v); e.title=fmtShort(s.k); sc.append(e); });
+      const u=document.createElement("button"); u.className="btn small"; u.type="button"; u.textContent="Undo last"; u.style.padding="2px 8px";
+      u.addEventListener("click",()=>{ m.scores.pop(); const was=m.done>=m.n; m.done=Math.max(0,m.done-1); mCheckWon(m,was); changed(); renderMissions(); });
+      sc.append(u); ch.append(sc); }
+    const f=document.createElement("form"); f.className="madd";
+    const inp=document.createElement("input"); inp.type="number"; inp.step="any"; inp.min="0"; if(m.max) inp.max=String(m.max);
+    inp.placeholder=m.max?"Score out of "+m.max:"Score"; inp.setAttribute("aria-label","Score for "+m.t);
+    const add=document.createElement("button"); add.className="btn small"; add.type="submit"; add.textContent="Log score";
+    f.append(inp,add);
+    f.addEventListener("submit",e=>{ e.preventDefault(); const v=parseFloat(inp.value); if(!isFinite(v)||v<0||(m.max&&v>m.max)){ inp.focus(); return; }
+      const prev=m.scores.length?m.scores[m.scores.length-1].v:null, was=m.done>=m.n;
+      m.scores.push({k:dk(),v,at:Date.now()}); m.done+=1;
+      mCheckWon(m,was);
+      if(!(m.done>=m.n && !was)) mSay(prev===null?"first":v>prev?"up":v<prev?"down":"same",{s:mFmt(m,v),p:mFmt(m,prev||0)});
+      changed(); renderMissions(); });
+    card.append(hd,pr,pace,ch,f); box.append(card);
+  });
+}
+$("mForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const t=$("mT").value.trim(); if(!t) return;
+  const n=Math.max(1,Math.min(999,Math.round(+$("mN").value||1))), d=Math.max(1,Math.min(60,Math.round(+$("mD").value||1)));
+  const mx=parseFloat($("mMax").value), start=dk();
+  S.missions=S.missions||[];
+  S.missions.push({id:Date.now().toString(36), t, n, start, due:shiftDay(start,d-1), max:isFinite(mx)&&mx>0?mx:null, done:0, scores:[]});
+  $("mT").value=""; $("mMax").value="";
+  say({sweet:"\""+t+"\": "+n+" in "+d+" din. Matlab roz lagbhag "+Math.ceil(n/d)+". Ho jayega, main track karunga.", tough:"\""+t+"\" lock. "+n+" in "+d+" din, roz "+Math.ceil(n/d)+". Koi extension nahi milega.", toxic:"\""+t+"\": "+n+" in "+d+" din. Likh diya hai, ab dekhte hain yeh mission hai ya sirf wish list."}[tone()]);
+  changed(); renderMissions();
+});
+function missionSummary(){
+  return (S.missions||[]).map(m=>{ const I=mInfo(m), tr=mTrend(m);
+    return {t:m.t, done:m.done, n:m.n, max:m.max, due:fmtShort(m.due), left:I.left, need:I.need, won:I.won, over:I.over, onPace:m.done>=I.expect, expect:I.expect,
+      scores:(m.scores||[]).map(s=>mFmt(m,s.v)), verdict:tr.verdict, last:tr.n?mFmt(m,tr.last):"", prev:tr.n>1?mFmt(m,tr.prev):"", best:tr.n?mFmt(m,tr.best):"", worst:tr.n?mFmt(m,tr.worst):"", mean:tr.n?mFmt(m,tr.mean):"",
+      change:tr.n>1?r1(tr.change):0, pctScale:!!m.max, k:tr.k||0, trendText:mTrendText(m,tr)}; });
+}
 
 /* ---------- subjects ---------- */
 function renderSubjects(){
@@ -518,7 +680,11 @@ const TONE_DESC = {
 function context(){
   const k=dk(), d=day(k), o=subjToday();
   const subj=Object.keys(o).filter(x=>o[x]>0).map(x=>x+" "+hm(o[x])).join(", ")||"nothing yet";
-  return "Live stats right now: studied today "+hm(studied())+" of 12h ("+$("pace").textContent+"). Timer is "+(S.running?"running on "+S.running.subj:"paused")+". Days left to the exam: "+$("daysLeft").textContent+". Exam date: "+fmtDate(S.examDate)+". Today's subjects: "+subj+". Targets done: "+d.goals.filter(g=>g.done).length+"/"+d.goals.length+(d.goals.length?" ("+d.goals.map(g=>(g.done?"[x] ":"[ ] ")+g.t).join("; ")+")":"")+". Full-12h-day streak: "+$("stStreak").textContent+". Local time: "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+".";
+  return "Live stats right now: studied today "+hm(studied())+" of 12h ("+$("pace").textContent+"). Timer is "+(S.running?"running on "+S.running.subj:"paused")+". Days left to the exam: "+$("daysLeft").textContent+". Exam date: "+fmtDate(S.examDate)+". Today's subjects: "+subj+". Targets done: "+d.goals.filter(g=>g.done).length+"/"+d.goals.length+(d.goals.length?" ("+d.goals.map(g=>(g.done?"[x] ":"[ ] ")+g.t).join("; ")+")":"")+". Full-12h-day streak: "+$("stStreak").textContent+". Local time: "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+"."+missionContext();
+}
+function missionContext(){
+  const ms=missionSummary(); if(!ms.length) return " Missions: none yet.";
+  return "\nMissions with deadlines (they log a score after each attempt; scores are in order, oldest first):\n"+ms.map(m=>"- \""+m.t+"\": "+m.done+"/"+m.n+" done, due "+m.due+" ("+(m.won?"COMPLETED":m.over?"OVERDUE":m.left+" day(s) left incl. today, need "+m.need+"/day, "+(m.onPace?"on pace":"behind pace, expected "+m.expect+" by tonight"))+"). Scores"+(m.max?" (out of "+m.max+")":"")+": "+(m.scores.length?m.scores.join(", "):"none yet")+". Trend: "+m.trendText).join("\n");
 }
 function prompt(){
   const t=tone();
@@ -526,7 +692,7 @@ function prompt(){
   "Current tone: "+TONE_DESC[t]+" Stay in this tone. "+
   "Talk in Hinglish (Hindi in Latin script mixed with English) like Indian students talk, unless they write only in English. Sound like a real friend texting, not a bot: react to what they actually said first, then answer, then nudge them back to studying. Usually 3 to 6 sentences; go longer (a short plan, steps, or an explanation) when they ask for a plan, a study method, a concept, or when they're struggling. Vary your openings, never repeat a line you already used in this chat, and ask a short follow-up question when it helps the conversation. "+
   "You don't know their gender: use gender-neutral Hindi (imperatives like 'padh', 'baith', or 'tujhse hoga'), never 'karta/karti' style verbs about them. "+
-  "Use the live stats when they help. You may help briefly with study planning or a quick concept, then push them back to studying. "+
+  "Use the live stats when they help. When they ask about their missions, scores or progress, actually analyse the numbers: compare recent attempts with early ones, name the best and the lowest, say if it's growing, flat or dipping and whether consistency is good, check whether the deadline pace will be met, then give 1 or 2 concrete fixes (for passages: timed practice, error log, reading speed vs accuracy). Quote the real scores. You may help briefly with study planning or a quick concept, then push them back to studying. "+
   "Even in toxic mode: roast the procrastination, never their looks, intelligence, family, body or worth. No slurs, no swearing. "+
   "If they say anything that sounds like real distress, hopelessness, panic or self-harm, drop the act completely: be warm and kind, tell them their life matters more than any exam, and suggest talking to someone they trust or calling Tele-MANAS on 14416 (free, 24x7 in India).\n\n"+context();
 }
@@ -539,7 +705,7 @@ $("keyForm").addEventListener("submit",e=>{ e.preventDefault(); const k=$("keyIn
 $("keyClear").addEventListener("click",()=>{ apiKey=""; try{ localStorage.removeItem(LSKEY); }catch(e){} $("keyMsg").textContent="Key removed. Back to the offline brain."; renderBrain(); });
 function brainStats(){
   const d=day(dk()), left=Math.max(0,GOAL_MS-studied());
-  return {studiedMs:studied(), paceOk:studied()-expected()>=-30*60e3, h:hm(studied()), left:hm(left), leftMs:left, pace:$("pace").textContent, days:$("daysLeft").textContent, g:d.goals.filter(x=>x.done).length, gt:d.goals.length, subj:S.curSubj, subjects:S.subjects.slice(), focus:S.pomo.focus, brk:S.pomo.brk};
+  return {studiedMs:studied(), paceOk:studied()-expected()>=-30*60e3, h:hm(studied()), left:hm(left), leftMs:left, pace:$("pace").textContent, days:$("daysLeft").textContent, g:d.goals.filter(x=>x.done).length, gt:d.goals.length, subj:S.curSubj, subjects:S.subjects.slice(), focus:S.pomo.focus, brk:S.pomo.brk, missions:missionSummary()};
 }
 const GAPI="https://generativelanguage.googleapis.com/v1beta/";
 async function gfetch(url, opts){
@@ -615,7 +781,7 @@ document.querySelectorAll("[data-q]").forEach(b=>b.addEventListener("click",()=>
 $("clearChat").addEventListener("click",()=>{ chat=[]; saveChat(); renderChat(); });
 
 /* ---------- boot ---------- */
-function renderAll(){ syncPomoInputs(); $("examIn").value=S.examDate; renderTones(); renderSubjects(); renderGoals(); renderBars(); renderTop(); renderCal(); renderShelf(); render(); setMood(tone()); }
+function renderAll(){ syncPomoInputs(); $("examIn").value=S.examDate; renderTones(); renderSubjects(); renderGoals(); renderMissions(); renderBars(); renderTop(); renderCal(); renderShelf(); render(); setMood(tone()); }
 rollover(Date.now());
 // past flame days (and badges) from before this feature: mark them quietly, no party for old days
 Object.keys(S.days).forEach(k=>{ if(k<dk() && isFull(k) && !S.days[k].celebrated){ S.days[k].celebrated=true; S.days[k].sticker=S.days[k].sticker||STICKERS[Math.floor(Math.random()*STICKERS.length)]; } });

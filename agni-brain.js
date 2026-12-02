@@ -279,6 +279,10 @@
       }
     },
     {
+      id: "missions", pri: 38, missions: true,
+      re: /(mission|deadline|score|marks|analy[sz]|improv|growing|grow kar|trend|badh raha|badh rahi|gir raha|passage|sectional|accuracy|mica|rc|kaisa ja raha|kitna improve|better ho raha)/
+    },
+    {
       id: "plan", pri: 35, plan: true,
       re: /(plan|schedule|timetable|time table|kya padhu|kya padhna|kya karun|kya karu|what should i (study|do)|next \d+ ?(hours?|hrs?|ghante)|routine|strategy)/
     },
@@ -607,6 +611,64 @@
     return fill(L[key][tone], st);
   }
 
+
+  /* ---------- missions: reads the real scores and judges the trend ---------- */
+  const STOP = new Set(["practice","practise","complete","finish","solve","with","from","karna","karne","questions","question","the","and","mock","test","tests","chapter"]);
+  function mentioned(st, t) {
+    return (st.missions || []).filter(m => m.t.toLowerCase().split(/[^a-z0-9]+/).some(w => w.length >= 3 && !STOP.has(w) && new RegExp("\b" + w).test(t)));
+  }
+  function missionReply(tone, st, t) {
+    const all = st.missions || [];
+    if (!all.length) return T(tone, {
+      sweet: "Abhi koi mission bana hi nahi hai, toh analyse kya karun? Neeche 'Missions with a deadline' mein ek daal, jaise '10 MICA passages in 3 days, score out of 10'. Har attempt ke baad score daal, phir main bataunga badh raha hai ya nahi.",
+      tough: "Data nahi, toh analysis nahi. Mission bana, deadline daal, har attempt ka score log kar. Phir baat karenge.",
+      toxic: "Scores analyse karun? Kaunse? Imaginary wale? Pehle mission bana aur score daal, phir roast bhi karunga aur analysis bhi."
+    });
+    let pick = mentioned(st, t);
+    if (!pick.length) pick = all.filter(m => !m.won).concat(all.filter(m => m.won)).slice(0, 3);
+    const out = [];
+    out.push(draw("mopen:" + tone, T(tone, {
+      sweet: ["Chal, tere numbers dekhte hain.", "Okay, report card khol raha hoon.", "Dekh, maine sab note kiya hai."],
+      tough: ["Numbers jhooth nahi bolte. Dekh.", "Seedha data pe aate hain.", "Analysis, bina sugarcoat."],
+      toxic: ["Data nikaal raha hoon. Darr mat, thoda sa hi roast hai.", "Chal, scores ki post-mortem karte hain.", "Ruk, calculator nikaalta hoon. Haan, mujhe bhi chahiye."]
+    })));
+    pick.forEach(m => {
+      let line = "\"" + m.t + "\": " + m.done + "/" + m.n + " done";
+      if (m.won) line += ", mission complete.";
+      else if (m.over) line += ", aur deadline (" + m.due + ") nikal gayi. " + T(tone, { sweet: "Koi baat nahi, aaj khatam kar de.", tough: "Aaj hi khatam kar, koi bahana nahi.", toxic: "Deadline ne wait nahi kiya, tu kyun kar raha hai? Aaj khatam." });
+      else line += ", " + m.left + " din bache (" + m.due + " tak), roz " + m.need + " chahiye. " + (m.onPace
+        ? T(tone, { sweet: "Pace pe hai, badhiya.", tough: "Pace theek hai. Girne mat dena.", toxic: "Pace pe hai? Shocking, par achha shocking." })
+        : T(tone, { sweet: "Thoda peeche hai (aaj raat tak " + m.expect + " hona chahiye), aaj ek extra kar le.", tough: "Peeche hai. Aaj raat tak " + m.expect + " hona chahiye tha. Gap aaj hi bhar.", toxic: "Peeche hai. Aaj raat tak " + m.expect + " hona tha, abhi " + m.done + ". Maths bhi tujhse naraz hai." }));
+      out.push(line);
+      const sc = m.scores;
+      if (!sc.length) { out.push(T(tone, { sweet: "Scores abhi nahi daale. Har attempt ke baad daal, tabhi trend dikhega.", tough: "Score log nahi kiye. Bina score ke 'improve ho raha hoon' sirf feeling hai.", toxic: "Score zero daale hain. Ya toh attempt nahi kiye, ya score chhupa rahe ho. Dono suspicious." })); return; }
+      if (sc.length === 1) { out.push("Abhi ek hi score hai (" + sc[0] + "). Yeh baseline hai, agle 2 se trend pata chalega."); return; }
+      const shown = sc.length > 8 ? "…" + sc.slice(-8).join(" → ") : sc.join(" → ");
+      const d = Math.abs(m.change) + (m.pctScale ? "%" : "");
+      out.push("Scores: " + shown + ". Best " + m.best + ", lowest " + m.worst + ", average " + m.mean + ".");
+      const V = {
+        up: {
+          sweet: "Aur haan, yeh grow kar raha hai: pehle " + m.k + " attempts se last " + m.k + " tak " + d + " upar. Jo bhi method chal raha hai, usse mat chhedna. Ab ek kadam aage: timed karke dekh, taaki speed bhi badhe.",
+          tough: "Trend upar hai, " + d + " ka jump. Achha. Par ek achha streak trend nahi hota jab tak yeh roz na ho. Ab target rakh: har attempt best (" + m.best + ") ke paas.",
+          toxic: "Growth dikh raha hai, " + d + " upar. Main roast taiyaar karke aaya tha, waste ho gaya. Chal, isi raftaar mein best (" + m.best + ") ko todo."
+        },
+        flat: {
+          sweet: "Score kaafi steady hai, par badh nahi raha (" + d + " ka hi fark). Matlab ab method badalne ka time hai: har galat jawab ka reason likh (padhna miss hua, option trap, ya time), aur agla attempt usi pe focus kar.",
+          tough: "Flat hai. Same tareeka, same score. Ab har attempt ke baad 10 minute galtiyon pe laga, warna 10 aur attempts bhi yahi number denge.",
+          toxic: "Graph itna flat hai ki uspe chai rakh ke pee sakte hain. " + d + " ka fark? Kuch toh badal: timing, approach, ya kam se kam neend."
+        },
+        down: {
+          sweet: "Thoda neeche aaya hai (" + d + "), aur yeh normal hai jab thakan ho ya mushkil set aaye. Check kar: neend poori thi? Jaldi-jaldi kiya? Last 2 ki galtiyan dekh, pattern mil jayega. Best " + m.best + " tu kar chuka hai, matlab wapas wahan ja sakta hai.",
+          tough: "Score gir raha hai, " + d + " neeche. Ignore mat kar. Abhi ruk, last attempts ki galtiyan analyse kar, aur agla attempt tab tak mat kar jab tak reason na mile.",
+          toxic: "Graph neeche ja raha hai, " + d + ". Stock market hota toh log bech dete. Par yeh tera dimaag hai, isko recover karna hai: galtiyan dekh, neend le, phir attempt."
+        }
+      };
+      out.push(T(tone, V[m.verdict] || V.flat));
+    });
+    if (all.length > pick.length) out.push("(" + (all.length - pick.length) + " aur mission bhi hain, naam leke puch toh unka bhi bataunga.)");
+    return fill(out.join(" "), st);
+  }
+
   /* ---------- follow-ups ---------- */
   const RE_MORE = /^\s*(aur|or|more|phir|fir|then|aage|kaise|how|explain|samjha|detail|elaborate|matlab|means)\b/;
   const RE_YES = /^\s*(haan|ha|han|yes|yep|ok|okay|theek|thik|chal|done|sure|accha|acha|hmm+)\b/;
@@ -618,6 +680,7 @@
     if (kind === "more" && t) {
       if (t.plan) return planReply(tone, st, "");
       if (t.progress) return progressReply(tone, st);
+      if (t.missions) return missionReply(tone, st, "");
       const pool = (t.more && t.more[tone]) ? t.more[tone].concat(t.body[tone]) : (t.body ? t.body[tone] : t.all);
       return fill(draw(t.id + ":more:" + tone, pool), st);
     }
@@ -650,7 +713,8 @@
         if (f) return f;
       }
 
-      const hits = TOPICS.filter(x => x.re.test(t)).sort((a, b) => b.pri - a.pri);
+      const named = mentioned(st, t).length > 0;
+      const hits = TOPICS.filter(x => x.missions ? (named || (x.re.test(t) && ((st.missions || []).length || /(mission|score|analy[sz])/.test(t)))) : x.re.test(t)).sort((a, b) => b.pri - a.pri);
       const topic = hits[0];
       if (!topic) {
         last = null;
@@ -692,6 +756,7 @@
       if (topic.all) return fill(draw(topic.id, topic.all), st);
       if (topic.plan) return planReply(tone, st, t);
       if (topic.progress) return progressReply(tone, st);
+      if (topic.missions) return missionReply(tone, st, t);
 
       let body = draw(topic.id + ":" + tone, topic.body[tone] || topic.body.sweet);
       // if a second topic was mentioned too, add one line about it

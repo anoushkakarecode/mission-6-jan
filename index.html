@@ -180,6 +180,22 @@
     </div>
   </div>
 
+  <section class="card" aria-labelledby="mH">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <h2 id="mH">Missions with a deadline</h2>
+      <span class="muted mono" id="mCount"></span>
+    </div>
+    <p class="muted" style="font-size:13px;margin:0 0 14px">Bigger than today's list, like "10 MICA passages in 3 days". Log your score after each one: it counts as one done, and the chart shows if you're growing. Agni reads all of it, so ask "analyse my scores".</p>
+    <form class="mform" id="mForm">
+      <label class="fld wide"><span class="label">Mission</span><input type="text" id="mT" placeholder="Practice MICA passages" maxlength="80" required></label>
+      <label class="fld"><span class="label">How many</span><input type="number" id="mN" min="1" max="999" value="10"></label>
+      <label class="fld"><span class="label">In days</span><input type="number" id="mD" min="1" max="60" value="3"></label>
+      <label class="fld"><span class="label">Score out of</span><input type="number" id="mMax" min="1" max="1000" step="any" placeholder="optional"></label>
+      <button class="btn" type="submit">Add mission</button>
+    </form>
+    <div class="missions" id="missions"></div>
+  </section>
+
   <section class="card" aria-labelledby="calH">
     <div class="row" style="justify-content:space-between;margin-bottom:14px">
       <h2 id="calH">The run: 1 Dec to exam day</h2>
