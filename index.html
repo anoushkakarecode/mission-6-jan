@@ -191,14 +191,19 @@
       <div class="stat"><div class="label">Full 12h days</div><div class="v mono" id="stFull">0</div></div>
       <div class="stat"><div class="label">Best day</div><div class="v mono" id="stBest">0h</div></div>
     </div>
+    <div class="nextbadge" id="nextBadge" aria-live="polite">
+      <span class="line" id="nbLine">Light today's flame: 12 hours to go.</span>
+      <div class="track"><i id="nbFill" style="width:0%"></i></div>
+      <span class="muted" style="font-size:12px" id="nbSub">Every 12-hour day turns into a flame on the board.</span>
+    </div>
     <div class="cal" id="cal"></div>
     <div class="legend" style="margin-top:12px">
-      <span><i style="background:rgba(124,92,255,.18)"></i>under 4h</span>
-      <span><i style="background:rgba(124,92,255,.38)"></i>4–8h</span>
-      <span><i style="background:rgba(124,92,255,.62)"></i>8–12h</span>
-      <span><i style="background:var(--focus)"></i>12h done</span>
+      <span><i style="background:linear-gradient(to top, rgba(124,92,255,.55) 50%, var(--bg) 50%)"></i>fills up as you study</span>
+      <span><i style="background:linear-gradient(160deg,var(--focus),var(--tough) 70%,var(--hype))"></i>12h flame day</span>
+      <span><i style="background:linear-gradient(90deg,var(--hype),var(--tough));height:4px;border:0;vertical-align:2px"></i>streak chain</span>
       <span><i style="border-color:var(--tough)"></i>missed</span>
     </div>
+    <div class="daydetail" id="dayDetail">Tap any day to see its story.</div>
     <div class="row" style="margin-top:14px;font-size:13px">
       <span class="muted">Progress is saved in this browser.</span>
       <button class="btn small" id="exportBtn">Export backup</button>
@@ -206,6 +211,36 @@
       <input type="file" id="importIn" accept="application/json,.json" hidden>
     </div>
   </section>
+
+  <section class="card" aria-labelledby="shH">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <h2 id="shH">Trophy shelf</h2>
+      <span class="muted mono" id="shCount">0/0 earned</span>
+    </div>
+    <div class="shelf" id="shelf"></div>
+  </section>
+</div>
+
+<div class="celebrate" id="celebrate" hidden role="dialog" aria-modal="true" aria-labelledby="celTitle">
+  <canvas id="confetti" aria-hidden="true"></canvas>
+  <div class="celcard">
+    <svg class="big" viewBox="0 0 120 140" aria-hidden="true">
+      <path d="M60 6 C70 30 98 44 98 84 C98 112 80 132 60 132 C40 132 22 112 22 84 C22 62 34 52 40 38 C44 52 50 56 54 58 C50 38 52 20 60 6Z" fill="#FFD166"/>
+      <path d="M60 52 C66 66 80 74 80 96 C80 112 70 122 60 122 C50 122 40 112 40 96 C40 82 50 74 54 62 C56 70 58 72 60 74 Z" fill="#FF9F6B"/>
+      <path d="M42 90 Q48 82 54 90 M66 90 Q72 82 78 90" stroke="#0F1020" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      <path d="M46 102 Q60 120 74 102 Z" fill="#0F1020"/>
+    </svg>
+    <span class="label">Study day complete</span>
+    <h2 id="celTitle">12 hours. <span>Done.</span></h2>
+    <p class="sticker" id="celSticker">Beast mode</p>
+    <p id="celLine"></p>
+    <p class="muted mono" id="celStats" style="font-size:13px"></p>
+    <div class="celbadges" id="celBadges"></div>
+    <div class="row" style="justify-content:center;margin-top:6px">
+      <button class="btn primary" id="celKeep">Keep going</button>
+      <button class="btn" id="celEnd">End day and sleep</button>
+    </div>
+  </div>
 </div>
 <script src="agni-brain.js"></script>
 <script src="app.js"></script>
