@@ -135,14 +135,74 @@ function addSeg(r,n){ const d=day(dk()); addMs(dk(), r.subj, n-r.start); d.amMs=
 // a focus block = 45 min (or your Pomodoro length if shorter); a long unbroken run counts as several
 const blockMs = () => Math.min(45,S.pomo.focus)*60e3;
 const liveBlocks = d => (d.blocks||0) + (S.running ? Math.floor((Date.now()-S.running.blockStart)/blockMs()) : 0);
-function start(){ if(S.running) return; const n=Date.now(); const d=day(dk()); if(!d.firstAt) d.firstAt=n; S.running={start:n, blockStart:n, subj:S.curSubj}; S.breakUntil=0; changed(); holdWake(); ctx(); event("start"); render(); }
-function pause(silent){ const r=S.running; if(!r) return; const n=Date.now(); rollover(n); addSeg(r,n); const bl=Math.floor((n-r.blockStart)/blockMs()); if(bl>0){ const d=day(dk()); d.blocks=(d.blocks||0)+bl; } S.running=null; changed(); dropWake(); if(!silent) event("pause"); render(); }
+function start(){ if(S.running) return; const n=Date.now(); const d=day(dk()); if(!d.firstAt) d.firstAt=n; S.running={start:n, blockStart:n, sess:n, checkAt:n, subj:S.curSubj}; S.breakUntil=0; changed(); holdWake(); ctx(); event("start"); render(); }
+function pause(silent){ const r=S.running; if(!r) return; const n=Date.now(); rollover(n); addSeg(r,n); const bl=Math.floor((n-r.blockStart)/blockMs()); if(bl>0){ const d=day(dk()); d.blocks=(d.blocks||0)+bl; } S.lastSess={from:r.sess||r.blockStart, to:n, k:dk()}; S.running=null; changed(); dropWake(); if(!silent) event("pause"); render(); }
 $("startBtn").addEventListener("click",()=> S.running ? pause() : start());
 $("subjSel").addEventListener("change",e=>{
   S.curSubj=e.target.value;
   if(S.running){ const n=Date.now(); rollover(n); addSeg(S.running,n); S.running.start=n; S.running.subj=S.curSubj; }
   changed(); render();
 });
+// take time back out of today (from the current subject first)
+function removeMs(ms){
+  const d=day(dk()), take=Math.min(ms, d.ms); if(take<=0) return 0;
+  d.ms-=take; let rest=take;
+  const order=[S.curSubj].concat(Object.keys(d.subj).filter(x=>x!==S.curSubj));
+  for(const s of order){ const c=Math.min(rest, d.subj[s]||0); d.subj[s]=(d.subj[s]||0)-c; if(!d.subj[s]) delete d.subj[s]; rest-=c; if(!rest) break; }
+  return take;
+}
+// after time is removed, undo milestones that no longer hold
+function afterCut(){
+  const d=day(dk());
+  if(d.halfAt && studied()<6*3600e3) delete d.halfAt;
+  if(studied()<GOAL_MS){ delete d.celebrated; delete d.doneAt; }
+}
+const clockOf = t => new Date(t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+/* "Forgot to stop the timer?" : say when you really stopped, the rest is thrown away */
+function fixStop(t){
+  const n=Date.now(), msg=$("fixMsg"), r=S.running; let cut=0;
+  if(t>n-60e3){ msg.textContent="Pick a time earlier than now."; return; }
+  if(r){
+    const from=r.sess||r.blockStart;
+    if(t<from){ msg.textContent="This session started at "+clockOf(from)+". Pick a time after that."; return; }
+    rollover(n);
+    if(t>=r.start){ addSeg(r,t); cut=n-t; }
+    else cut=(n-r.start)+removeMs(r.start-t);
+    const bl=Math.floor((t-r.blockStart)/blockMs()); if(bl>0){ const d=day(dk()); d.blocks=(d.blocks||0)+bl; }
+    S.lastSess={from, to:t, k:dk()}; S.running=null; dropWake();
+  } else {
+    const L=S.lastSess;
+    if(!L || L.k!==dk()){ msg.textContent="No session from today to fix. Use Remove above instead."; return; }
+    if(t<L.from || t>=L.to){ msg.textContent="Your last session ran "+clockOf(L.from)+" to "+clockOf(L.to)+". Pick a time inside it."; return; }
+    const bm=blockMs(), lost=Math.floor((L.to-L.from)/bm)-Math.floor((t-L.from)/bm);
+    cut=removeMs(L.to-t); L.to=t;
+    const d=day(dk()); d.blocks=Math.max(0,(d.blocks||0)-lost);
+  }
+  afterCut(); changed();
+  $("stillBar").hidden=true;
+  render(); renderBars(); renderTop(); renderCal(); questSweep(true); renderQuests();
+  msg.textContent="Removed "+hm(cut)+". Today is now "+hm(studied())+".";
+  say({sweet:"Theek kiya jo sach likha. "+hm(cut)+" hata diye. Imaandaar ghante hi asli ghante hain. Chal, wapas shuru karein?",
+       tough:hm(cut)+" hata diye. Honest count, honest result. Ab jo bacha hai, woh asli padhai se bhar.",
+       toxic:"Timer akela padh raha tha? "+hm(cut)+" hata diye. Kam se kam imaandari toh hai. Ab khud bhi padh le."}[tone()]);
+}
+function hhmm(t){ const d=new Date(t); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+$("fixForm").addEventListener("submit",e=>{
+  e.preventDefault(); const v=$("fixAt").value; if(!v){ $("fixMsg").textContent="Enter the time you stopped."; return; }
+  const [h,m]=v.split(":").map(Number), t=new Date(); t.setHours(h,m,0,0);
+  if(+t>Date.now()) t.setDate(t.getDate()-1);   // a time "later than now" means last night
+  fixStop(+t);
+});
+$("fixAt").addEventListener("input",()=>{ $("fixMsg").textContent=""; });
+$("stillYes").addEventListener("click",()=>{ if(S.running){ S.running.checkAt=Date.now(); changed(); } $("stillBar").hidden=true; say({sweet:"Wah! Lage raho. Paani pi lena beech mein.",tough:"Good. Lage raho.",toxic:"Sach mein? Theek hai, maan liya. Lage raho."}[tone()]); });
+$("stillNo").addEventListener("click",()=>{ const r=S.running; $("fixAt").value=hhmm(r?(r.checkAt||r.sess||r.blockStart)+30*60e3:Date.now()); $("fixAt").focus(); $("fixMsg").textContent="Set roughly when you stopped, then press Fix it."; $("stillBar").hidden=true; if(r){ r.checkAt=Date.now(); changed(); } });
+function stillCheck(n){
+  const r=S.running, bar=$("stillBar");
+  if(!r){ bar.hidden=true; return; }
+  const since=n-(r.checkAt||r.sess||r.blockStart);
+  if(since>2.5*3600e3 && bar.hidden){ $("stillTxt").textContent="The timer has been running for "+hm(since)+" without a pause. Still studying?"; bar.hidden=false; chime(); }
+}
+
 function logTime(dir){
   const h=Math.max(0,Math.round(+$("logH").value||0)), m=Math.max(0,Math.round(+$("logM").value||0));
   const ms=(h*60+m)*60e3;
@@ -150,11 +210,10 @@ function logTime(dir){
   const d=day(dk()), subj=S.curSubj;
   if(dir>0){ addMs(dk(), subj, ms); $("logMsg").textContent="Added "+hm(ms)+" to "+subj+"."; }
   else {
-    const take=Math.min(ms, d.ms); if(!take){ $("logMsg").textContent="Nothing logged today to remove."; return; }
-    d.ms-=take; let rest=take;
-    const order=[subj].concat(Object.keys(d.subj).filter(x=>x!==subj));
-    for(const s of order){ const c=Math.min(rest, d.subj[s]||0); d.subj[s]=(d.subj[s]||0)-c; if(!d.subj[s]) delete d.subj[s]; rest-=c; if(!rest) break; }
+    if(S.running){ const n=Date.now(); rollover(n); addSeg(S.running,n); S.running.start=n; }  // count the running session first
+    const take=removeMs(ms); if(!take){ $("logMsg").textContent="Nothing logged today to remove."; return; }
     $("logMsg").textContent="Removed "+hm(take)+".";
+    afterCut();
   }
   $("logH").value=0; $("logM").value=0;
   changed(); render(); renderBars(); renderTop(); renderCal();
@@ -776,55 +835,17 @@ function checkBadges(){
 }
 function stickerNames(list){ return list.map(b=>b.name+((S.bseen[b.id]||0)>1?" ×"+S.bseen[b.id]:"")).join(", "); }
 
-/* --- sticker art: one SVG per badge, fancier the rarer it is --- */
-let stkN=0;
-function shapePath(shape){
-  const star=(n,r1,r2)=>{ let p=""; for(let i=0;i<n*2;i++){ const r=i%2?r2:r1, a=(-90+i*180/n)*Math.PI/180; p+=(i?"L":"M")+(60+r*Math.cos(a)).toFixed(1)+" "+(60+r*Math.sin(a)).toFixed(1); } return p+"Z"; };
-  const reg=(n,r,rot)=>{ let p=""; for(let i=0;i<n;i++){ const a=(rot+i*360/n)*Math.PI/180; p+=(i?"L":"M")+(60+r*Math.cos(a)).toFixed(1)+" "+(60+r*Math.sin(a)).toFixed(1); } return p+"Z"; };
-  return {
-    circle:"M60 7a53 53 0 1 1-.01 0Z",
-    tag:"M26 9h68a17 17 0 0 1 17 17v68a17 17 0 0 1-17 17H26A17 17 0 0 1 9 94V26A17 17 0 0 1 26 9Z",
-    scallop:star(20,55,49), hex:reg(6,56,-90), oct:reg(8,55,-67.5),
-    shield:"M60 5L107 19V56C107 87 86 107 60 117C34 107 13 87 13 56V19Z",
-    burst:star(12,59,45)
-  }[shape];
-}
-function stickerSvg(b){
-  const id="sk"+(++stkN), sh=shapePath(b.shape), c1=b.col[0], c2=b.col[1], t=b.term, fancy=t!=="daily", shiny=t==="epic"||t==="legend";
-  let s='<svg viewBox="-8 -8 136 136" class="stkart" aria-hidden="true"><defs>'+
-    '<linearGradient id="'+id+'g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+c1+'"/><stop offset="1" stop-color="'+c2+'"/></linearGradient>'+
-    '<clipPath id="'+id+'c"><path d="'+sh+'"/></clipPath>';
-  if(shiny) s+='<linearGradient id="'+id+'f" x1="0" y1="0" x2="1" y2="0"><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/></linearGradient>';
-  if(t==="legend") s+='<linearGradient id="'+id+'h" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6ad5"/><stop offset=".25" stop-color="#c774e8"/><stop offset=".5" stop-color="#8795e8"/><stop offset=".75" stop-color="#94d0ff"/><stop offset="1" stop-color="#ffe066"/></linearGradient>';
-  s+='</defs>';
-  s+='<path d="'+sh+'" fill="url(#'+id+'g)" stroke="#fff" stroke-width="9" stroke-linejoin="round" paint-order="stroke"/>';
-  s+='<g clip-path="url(#'+id+'c)">';
-  if(t==="legend") s+='<rect class="holo" x="-10" y="-10" width="140" height="140" fill="url(#'+id+'h)" opacity=".3"/>';
-  s+='<ellipse cx="36" cy="24" rx="50" ry="28" fill="#fff" opacity=".18"/>';
-  if(shiny) s+='<rect class="foil" x="-80" y="-20" width="90" height="160" fill="url(#'+id+'f)" transform="skewX(-18)"/>';
-  s+='</g>';
-  if(fancy) s+='<path d="'+sh+'" transform="translate(60 60) scale(.84) translate(-60 -60)" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.2" stroke-dasharray="3 5"/>';
-  if(b.ic[0]==="#") s+='<text x="60" y="'+(fancy?66:68)+'" text-anchor="middle" font-size="46" font-weight="800" fill="#fff" font-family="Bricolage Grotesque, Inter, sans-serif">'+b.ic.slice(1)+'</text>';
-  else s+='<g transform="translate(38 '+(fancy?24:27)+') scale(1.85)" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">'+ICONS[b.ic]+'</g>';
-  const fs=b.cap.length>9?10.5:b.cap.length>6?12:13.5;
-  if(fancy){
-    s+='<path d="M8 79h104l-7 9.5 7 9.5H8l7-9.5z" fill="#160d2e" opacity=".85"/>';
-    s+='<text x="60" y="'+(92.5)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" letter-spacing=".8" fill="'+(t==="legend"?"#FFE38A":"#fff")+'" font-family="Inter, sans-serif">'+b.cap+'</text>';
-  } else {
-    s+='<text x="60" y="'+(b.shape==="tag"?94:93)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" letter-spacing=".8" fill="#fff" stroke="rgba(20,10,40,.35)" stroke-width="3" paint-order="stroke" font-family="Inter, sans-serif">'+b.cap+'</text>';
-  }
-  if(t==="legend"){
-    const sp=(x,y,r)=>'<path class="spark" transform="translate('+x+' '+y+') scale('+r+')" d="M0-6L1.5-1.5 6 0 1.5 1.5 0 6-1.5 1.5-6 0-1.5-1.5Z" fill="#FFE066"/>';
-    s+=sp(108,10,1.2)+sp(10,104,1)+sp(112,96,.8)+sp(6,14,.7);
-  }
-  return s+'</svg>';
-}
+/* --- sticker art: every badge is a piece of decor for Agni's house (decor.js) --- */
+DECOR.mountDefs();
+const itemOf = id => DECOR.items[id] || {name:"Mystery box", thx:"Kya hai yeh? Jo bhi hai, pyaara hai!"};
+function stickerSvg(b){ return DECOR.svg(b.id,"stkart"); }
 function medal(b, opts){
   opts=opts||{};
   const el=document.createElement(opts.noClick?"div":"button"); if(!opts.noClick) el.type="button";
   el.className="stk t-"+b.term+(opts.locked?" locked":"")+(opts.isNew?" new":"");
   el.innerHTML=stickerSvg(b);
-  const n=document.createElement("div"); n.className="nm"; n.textContent=b.name; el.append(n);
+  const n=document.createElement("div"); n.className="nm"; n.textContent=b.name;
+  const it=document.createElement("div"); it.className="itm"; it.textContent=itemOf(b.id).name; el.append(n,it);
   const cnt=S.bseen&&S.bseen[b.id]; if(b.rep && cnt>1){ const x=document.createElement("span"); x.className="cnt"; x.textContent="×"+cnt; el.append(x); }
   if(!opts.noClick) el.addEventListener("click",()=>openSticker(b.id));
   return el;
@@ -859,12 +880,13 @@ function renderShelf(newIds){
       art.addEventListener("click",()=>openSticker(b.id));
       if(b.rep && n>0){ const x=document.createElement("span"); x.className="cnt"; x.textContent="×"+n; art.append(x); }
       const nm=document.createElement("div"); nm.className="nm"; nm.textContent=b.name;
+      const itm=document.createElement("div"); itm.className="itm"; itm.textContent=itemOf(b.id).name;
       const how=document.createElement("div"); how.className="how"; how.textContent=b.how;
       const ft=document.createElement("div"); ft.className="ft";
       if(on) ft.textContent = b.rep ? "Earned "+n+" time"+(n>1?"s":"")+" · first on "+fmtDate(S.badges[b.id]) : "Earned on "+fmtDate(S.badges[b.id]);
       else if(b.p){ const [hv,nd]=b.p(c); const tr=document.createElement("div"); tr.className="track"; const i=document.createElement("i"); i.style.width=Math.min(100,hv/nd*100)+"%"; tr.append(i); ft.append(tr, bProg(b,c)); }
       else ft.textContent="Not yet. Today could be the day.";
-      card.append(art,nm,how,ft); grid.append(card);
+      card.append(art,nm,itm,how,ft); grid.append(card);
     });
     box.append(grid);
   });
@@ -876,17 +898,18 @@ function openSticker(id){
   const art=document.createElement("div"); art.className="sdart"+(n?"":" locked"); art.innerHTML=stickerSvg(b);
   const tm=document.createElement("span"); tm.className="sterm t-"+b.term; tm.textContent=TERMS[b.term].name+(b.rep?" · repeatable":" · one of a kind");
   const nm=document.createElement("h3"); nm.id="sdName"; nm.textContent=b.name;
+  const itm=document.createElement("p"); itm.className="sditm"; itm.textContent="Decor: "+itemOf(b.id).name;
   const how=document.createElement("p"); how.className="sdhow"; how.textContent=b.how;
   const why=document.createElement("p"); why.className="sdwhy"; why.textContent="“"+b.why+"”";
   const st=document.createElement("p"); st.className="muted"; st.style.fontSize="13px";
   if(n) st.textContent = b.rep ? "Earned "+n+" time"+(n>1?"s":"")+", first on "+fmtDate(S.badges[b.id])+"." : "Earned on "+fmtDate(S.badges[b.id])+".";
   else st.textContent = b.p ? "Progress: "+bProg(b,c)+"." : "Not earned yet.";
-  box.append(art,tm,nm,how,why,st);
+  box.append(art,tm,nm,itm,how,why,st);
   if(b.p && !n){ const [hv,nd]=b.p(c); const tr=document.createElement("div"); tr.className="track"; const i=document.createElement("i"); i.style.width=Math.min(100,hv/nd*100)+"%"; tr.append(i); box.append(tr); }
   const row=document.createElement("div"); row.className="row"; row.style.justifyContent="center"; row.style.marginTop="14px";
   if(n){ const left=n-(S.board||[]).filter(p=>p.id===b.id).length;
     const add=document.createElement("button"); add.type="button"; add.className="btn"; add.disabled=left<=0;
-    add.textContent=left>0?"Stick on mood board"+(n>1?" ("+left+" left)":""):"All copies are on your board";
+    add.textContent=left>0?"Put in Agni's house"+(n>1?" ("+left+" left)":""):"All copies are in the house";
     add.addEventListener("click",()=>{ addToBoard(b.id); dlg.close(); showTab("M"); $("stickerSec").scrollIntoView({behavior:"smooth",block:"start"}); });
     row.append(add); }
   const cl=document.createElement("button"); cl.type="button"; cl.className="btn"; cl.textContent="Close"; cl.addEventListener("click",()=>dlg.close()); row.append(cl);
@@ -903,43 +926,89 @@ function showTab(t){
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
 $("allLvls").addEventListener("click",()=>{ showTab("L"); $("stickerSec").scrollIntoView({behavior:"smooth",block:"start"}); });
 
-/* --- mood board: drag earned stickers around, saved in S.board as % positions --- */
+/* --- Agni's house: earned decor goes into his isometric room, saved in S.board as % positions (bottom-centre anchor) --- */
 let selPin=null;
+const TIER_S={daily:.8, rare:1, epic:1.2, legend:1.3};
+// room floor in % of the house box (svg 800x560): back (50,30.4) left (11.25,58) right (88.75,58) front (50,85.7)
+function floorPt(){ const u=.15+Math.random()*.7, v=.15+Math.random()*.7; return {x:(400+(u-v)*310)/8, y:(170+(u+v)*155)/5.6}; }
+// try a few floor spots, keep the one furthest from everything already placed
+function freeSpot(){ let best=null, bd=-1; for(let i=0;i<14;i++){ const q=floorPt(); const d=Math.min(99,...(S.board||[]).map(p=>Math.hypot(p.x-q.x,(p.y-q.y)*1.4))); if(d>bd){ bd=d; best=q; } } return best; }
 function copiesLeft(id,c){ const b=BADGES.find(x=>x.id===id); return bCount(b,c)-(S.board||[]).filter(p=>p.id===id).length; }
+function houseMigrate(){
+  S.board=(S.board||[]).filter(p=>BADGES.some(b=>b.id===p.id));
+  S.board.forEach(p=>{ if(p.v2) return; const b=BADGES.find(x=>x.id===p.id), q=floorPt(); p.x=q.x; p.y=q.y; p.s=TIER_S[b.term]; p.f=0; delete p.r; p.v2=1; });
+  if(!DECOR.THEMES[S.boardBg]) S.boardBg="lav";
+}
 function addToBoard(id){
   S.board=S.board||[];
   const c=badgeCtx(); if(copiesLeft(id,c)<=0) return;
-  const p={u:Date.now().toString(36)+Math.random().toString(36).slice(2,5), id, x:15+Math.random()*70, y:18+Math.random()*64, r:Math.round(Math.random()*24-12), s:1};
-  S.board.push(p); selPin=p.u; changed(); renderBoard();
+  const b=BADGES.find(x=>x.id===id), q=freeSpot();
+  const p={u:Date.now().toString(36)+Math.random().toString(36).slice(2,5), id, x:q.x, y:q.y, s:TIER_S[b.term], f:0, v2:1};
+  S.board.push(p); selPin=p.u; changed(); renderBoard(); agniThanks(p);
 }
+function agniMood(){ const ms=studied(), h=new Date().getHours();
+  if(ms>=GOAL_MS) return "party";
+  if(h>=23 || h<5 || ms-expected()<-3*3600e3) return "sleepy";
+  return "happy"; }
+const ag={x:62, y:66, mood:"", busy:0};
+function drawAgni(mood){ const el=$("agni"); if(!el) return; ag.mood=mood;
+  el.innerHTML='<svg viewBox="-36 -74 72 80" aria-hidden="true">'+DECOR.agni(mood)+'</svg>';
+  el.className="agni m-"+mood; }
+function placeAgni(){ const el=$("agni"); el.style.left=ag.x+"%"; el.style.top=ag.y+"%"; el.style.zIndex=String(Math.round(ag.y*10)+1); }
+function agWalk(x,y){ const el=$("agni"); if(x<ag.x) el.classList.add("flip"); else el.classList.remove("flip"); ag.x=x; ag.y=y; el.classList.add("walk"); placeAgni(); clearTimeout(ag.wt); ag.wt=setTimeout(()=>el.classList.remove("walk"),1600); }
+function agBubble(text,ms){ const b=$("agBub"); b.textContent=text; b.hidden=false; const small=$("house").clientWidth<520; b.classList.toggle("top",small); const bx=small?50:Math.max(14,Math.min(86,ag.x)); b.style.left=bx+"%"; b.style.top=Math.max(4,ag.y-24)+"%"; b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); clearTimeout(ag.bt); ag.bt=setTimeout(()=>{ b.hidden=true; },ms||5200); }
+function squeak(){ const c=ctx(); if(!c) return; [0,.16].forEach((d,i)=>{ const o=c.createOscillator(), g=c.createGain(), t=c.currentTime+d; o.type="triangle";
+  o.frequency.setValueAtTime(900+i*200,t); o.frequency.exponentialRampToValueAtTime(1900+i*300,t+.09); o.frequency.exponentialRampToValueAtTime(1300,t+.14);
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.12,t+.015); g.gain.exponentialRampToValueAtTime(.001,t+.16); o.connect(g).connect(c.destination); o.start(t); o.stop(t+.18); }); }
+const THX_TAIL={sweet:["Thank you, thank you! Ab chal, thoda aur padhte hain?","Mera ghar tere ghanton se banta hai. Love you!","Aisa hi karte reh, poora ghar sajayenge saath mein."],
+  tough:["Achha laga. Ab next sticker kamaa.","Ghar tab banta hai jab roz eent lagti hai. Kal bhi.","Shukriya. Ab wapas desk pe."],
+  toxic:["Theek hai, maan gaye. Par ek sticker se mahal nahi banta.","Pyaara hai. Ab jaa, aur kama ke la.","Wah. Ab isse dekhte mat reh, padhai kar."]};
+function agniThanks(p){
+  const it=itemOf(p.id), t=tone(), tail=THX_TAIL[t][Math.floor(Math.random()*3)];
+  ag.busy=Date.now();
+  agWalk(Math.max(8,Math.min(92,p.x+(p.x>50?-12:12))), Math.max(36,Math.min(84,p.y+2)));
+  setTimeout(()=>{ drawAgni("squeal"); $("agni").classList.add("hop"); squeak(); agBubble("Eeeee! "+it.name+"!",1500); },700);
+  setTimeout(()=>{ $("agni").classList.remove("hop"); agBubble(it.thx+" "+tail,7000); say(it.thx+" "+tail, t); },2200);
+  setTimeout(()=>{ drawAgni(agniMood()); },4200);
+}
+const AG_TAP={sweet:["Hehe, gudgudi hoti hai! Chal ek aur ghanta, phir naya sticker.","Mera ghar dekh, kitna pyaara ban raha hai. Sab tere ghanton se.","Main yahin hoon. Tu padh, main ghar sambhalta hoon."],
+  tough:["Mujhe tap karne se ghante nahi badhenge. Timer chala.","Ghar khaali hai toh desk pe ja. Stickers wahin milte hain.","Ek deep block. Abhi. Phir baat karenge."],
+  toxic:["Mujhe chhed ke padhai se bach raha hai? Smart.","Itna tap mere ghar ki diwaar pe kiya hota toh painting ban jaati. Jaa padh.","Mera ghar abhi bhi aadha khaali hai. Kuch samjha?"]};
+$("agni").addEventListener("click",e=>{ e.stopPropagation(); squeak(); const el=$("agni"); el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop"); setTimeout(()=>el.classList.remove("hop"),700);
+  const L=AG_TAP[tone()]; agBubble(L[Math.floor(Math.random()*L.length)],4500); });
+setInterval(()=>{ if(document.hidden || $("panM").hidden || Date.now()-ag.busy<9000) return; const q=floorPt(); agWalk(q.x,q.y); if(ag.mood!==agniMood()) drawAgni(agniMood()); },15000);
 function renderBoard(){
-  const bd=$("board"), c=badgeCtx(); S.board=(S.board||[]).filter(p=>BADGES.some(b=>b.id===p.id));
-  bd.className="board bg-"+(S.boardBg||"dots"); $("boardBg").value=S.boardBg||"dots";
+  houseMigrate();
+  const bd=$("board"), c=badgeCtx(), lv=levelOf(totalXp()), th=S.boardBg;
+  $("house").className="house hs-"+th; $("boardBg").value=th;
+  $("room").innerHTML=DECOR.room(lv,th,new Date().getHours());
+  const nx=DECOR.nextUpg(lv); $("upgHint").textContent = nx ? "Level "+lv+" · next house upgrade at level "+nx[0]+": "+nx[1]+"." : "Level "+lv+" · every house upgrade unlocked!";
   bd.textContent="";
-  if(!S.board.length){ const e=document.createElement("div"); e.className="bempty"; e.textContent="Your board is empty. Tap a sticker below to stick it here, then drag it anywhere."; bd.append(e); }
-  S.board.forEach((p,i)=>{
+  if(!S.board.length){ const e=document.createElement("div"); e.className="bempty"; e.textContent="Agni's house is empty. Tap a sticker below to move it in."; bd.append(e); }
+  S.board.forEach(p=>{
     const b=BADGES.find(x=>x.id===p.id);
-    const el=document.createElement("button"); el.type="button"; el.className="pin t-"+b.term+(selPin===p.u?" sel":"");
-    el.style.left=p.x+"%"; el.style.top=p.y+"%"; el.style.zIndex=String(i+1);
-    el.style.setProperty("--s",p.s); el.style.setProperty("--r",p.r+"deg");
-    el.innerHTML=stickerSvg(b); el.setAttribute("aria-label",b.name+" sticker. Arrow keys move it.");
+    const el=document.createElement("button"); el.type="button"; el.className="pin t-"+b.term+(selPin===p.u?" sel":"")+(p.f?" flip":"");
+    const pos=()=>{ el.style.left=p.x+"%"; el.style.top=p.y+"%"; el.style.zIndex=String(Math.round(p.y*10)); };
+    pos(); el.style.setProperty("--s",p.s);
+    el.innerHTML=stickerSvg(b); el.setAttribute("aria-label",itemOf(b.id).name+". Arrow keys move it.");
     let sx=0, sy=0, moved=false, ox=0, oy=0;
     el.addEventListener("pointerdown",e=>{ el.setPointerCapture(e.pointerId); sx=e.clientX; sy=e.clientY; ox=p.x; oy=p.y; moved=false; el.classList.add("drag"); });
     el.addEventListener("pointermove",e=>{ if(!el.hasPointerCapture(e.pointerId)) return; const r=bd.getBoundingClientRect(), dx=e.clientX-sx, dy=e.clientY-sy;
       if(Math.abs(dx)+Math.abs(dy)>4) moved=true;
-      p.x=Math.max(2,Math.min(98,ox+dx/r.width*100)); p.y=Math.max(3,Math.min(97,oy+dy/r.height*100)); el.style.left=p.x+"%"; el.style.top=p.y+"%"; });
-    el.addEventListener("pointerup",e=>{ el.classList.remove("drag"); if(moved){ changed(); } else { selPin=p.u; } renderBoardTools(); bd.querySelectorAll(".pin").forEach(x=>x.classList.remove("sel")); if(selPin===p.u) el.classList.add("sel"); });
-    el.addEventListener("keydown",e=>{ const m={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key]; if(!m) return; e.preventDefault(); p.x=Math.max(2,Math.min(98,p.x+m[0])); p.y=Math.max(3,Math.min(97,p.y+m[1])); el.style.left=p.x+"%"; el.style.top=p.y+"%"; changed(); });
+      p.x=Math.max(3,Math.min(97,ox+dx/r.width*100)); p.y=Math.max(10,Math.min(98,oy+dy/r.height*100)); pos(); });
+    el.addEventListener("pointerup",()=>{ el.classList.remove("drag"); if(moved){ changed(); } else { selPin=p.u; } renderBoardTools(); bd.querySelectorAll(".pin").forEach(x=>x.classList.remove("sel")); if(selPin===p.u) el.classList.add("sel"); });
+    el.addEventListener("keydown",e=>{ const m={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key]; if(!m) return; e.preventDefault(); p.x=Math.max(3,Math.min(97,p.x+m[0])); p.y=Math.max(10,Math.min(98,p.y+m[1])); pos(); changed(); });
     el.addEventListener("focus",()=>{ selPin=p.u; renderBoardTools(); bd.querySelectorAll(".pin").forEach(x=>x.classList.toggle("sel",x===el)); });
     bd.append(el);
   });
+  if(!ag.mood || Date.now()-ag.busy>5000) drawAgni(agniMood()); placeAgni();
   // tray
   const tray=$("tray"); tray.textContent="";
   const avail=BADGES.filter(b=>bCount(b,c)>0);
-  if(!avail.length){ const e=document.createElement("p"); e.className="muted"; e.style.fontSize="13px"; e.textContent="No stickers yet. Finish a quest, solve 50 questions or hit 12 hours to earn your first."; tray.append(e); }
-  avail.forEach(b=>{ const left=copiesLeft(b.id,c);
+  if(!avail.length){ const e=document.createElement("p"); e.className="muted"; e.style.fontSize="13px"; e.textContent="No decor yet. Finish a quest, solve 50 questions or hit 12 hours to earn your first sticker."; tray.append(e); }
+  avail.forEach(b=>{ const left=copiesLeft(b.id,c), nm=itemOf(b.id).name;
     const t=document.createElement("button"); t.type="button"; t.className="tri t-"+b.term; t.disabled=left<=0; t.innerHTML=stickerSvg(b);
-    t.title=b.name+(left>0?" · tap to stick ("+left+" left)":" · all on the board"); t.setAttribute("aria-label",t.title);
+    t.title=nm+(left>0?" · tap to move it in ("+left+" left)":" · already in the house"); t.setAttribute("aria-label",t.title);
     const k=document.createElement("span"); k.className="cnt"; k.textContent=left; t.append(k);
     t.addEventListener("click",()=>addToBoard(b.id)); tray.append(t); });
   renderBoardTools();
@@ -947,17 +1016,17 @@ function renderBoard(){
 function renderBoardTools(){
   const p=(S.board||[]).find(x=>x.u===selPin), on=!!p;
   document.querySelectorAll("#boardTools [data-bt]").forEach(b=>b.disabled=!on);
-  $("btName").textContent = on ? BADGES.find(b=>b.id===p.id).name : "Tap a sticker on the board to edit it";
+  $("btName").textContent = on ? itemOf(p.id).name : "Tap an item in the house to edit it";
 }
 document.querySelectorAll("#boardTools [data-bt]").forEach(btn=>btn.addEventListener("click",()=>{
   const i=(S.board||[]).findIndex(x=>x.u===selPin); if(i<0) return; const p=S.board[i];
-  ({ l:()=>p.r-=15, r:()=>p.r+=15, sm:()=>p.s=Math.max(.5,Math.round((p.s-.2)*10)/10), bg:()=>p.s=Math.min(2.4,Math.round((p.s+.2)*10)/10),
-     front:()=>{ S.board.splice(i,1); S.board.push(p); }, del:()=>{ S.board.splice(i,1); selPin=null; } })[btn.dataset.bt]();
+  ({ f:()=>p.f=p.f?0:1, sm:()=>p.s=Math.max(.5,Math.round((p.s-.15)*100)/100), bg:()=>p.s=Math.min(2.2,Math.round((p.s+.15)*100)/100),
+     del:()=>{ S.board.splice(i,1); selPin=null; } })[btn.dataset.bt]();
   changed(); renderBoard();
 }));
 $("board").addEventListener("click",e=>{ if(e.target.id==="board"){ selPin=null; renderBoard(); } });
 $("boardBg").addEventListener("change",e=>{ S.boardBg=e.target.value; changed(); renderBoard(); });
-$("boardClear").addEventListener("click",()=>{ const b=$("boardClear"); if(b.dataset.arm){ S.board=[]; selPin=null; delete b.dataset.arm; b.textContent="Clear board"; changed(); renderBoard(); } else { b.dataset.arm="1"; b.textContent="Tap again to clear"; setTimeout(()=>{ delete b.dataset.arm; b.textContent="Clear board"; },4000); } });
+$("boardClear").addEventListener("click",()=>{ const b=$("boardClear"); if(b.dataset.arm){ S.board=[]; selPin=null; delete b.dataset.arm; b.textContent="Empty the house"; changed(); renderBoard(); } else { b.dataset.arm="1"; b.textContent="Tap again to empty"; setTimeout(()=>{ delete b.dataset.arm; b.textContent="Empty the house"; },4000); } });
 
 /* --- levels: the whole fire path --- */
 const LVLWHY=["Every fire starts with one spark.","It's glowing. Keep feeding it.","The fire has caught. No going back now.","A steady flame. Bad days can't blow it out.","People can see this fire now.","Big enough to warm everyone around you.","Spreading into every subject.","Nothing in the syllabus is safe.","Fierce, hot and unstoppable.","You burned down and rose higher.","Brighter than every doubt.","Moving fast, leaving a trail of done chapters.","An explosion of preparation.","You forge your own stars now.","Mission 6 Jan: ready."];
@@ -1137,6 +1206,7 @@ function tick(){
   if(!S.running && S.breakUntil && n>=S.breakUntil){ S.breakUntil=0; changed(); chime(); event("back"); }
   if(studied()>=GOAL_MS && !(S.days[dk()]&&S.days[dk()].celebrated)) celebrate();
   if(calTick%60===59) badgeSweep();
+  stillCheck(n);
   if(studied()>=6*H){ const d=day(dk()); if(!d.halfAt){ d.halfAt=n; changed(); } }
   if(calTick%20===10){ questSweep(); renderQuests(); }
   if(n-lastSay>4*60e3) say(pick(tone()));

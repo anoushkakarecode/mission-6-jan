@@ -78,6 +78,17 @@
               <button class="btn small" type="button" id="logSub">Remove</button>
               <span class="muted" id="logMsg" aria-live="polite"></span>
             </form>
+            <div class="stillbar" id="stillBar" hidden role="status">
+              <span id="stillTxt">Still studying?</span>
+              <button class="btn small" type="button" id="stillYes">Yes, still going</button>
+              <button class="btn small" type="button" id="stillNo">No, I stopped earlier</button>
+            </div>
+            <form class="row" id="fixForm" style="font-size:13px;padding-top:10px;border-top:1px solid var(--line)">
+              <span class="label">Forgot to stop the timer?</span>
+              <label class="row" style="gap:6px">I stopped at <input type="time" id="fixAt" aria-label="Time you stopped studying"></label>
+              <button class="btn small" type="submit">Fix it</button>
+              <span class="muted" id="fixMsg" aria-live="polite"></span>
+            </form>
           </div>
         </div>
       </section>
@@ -260,7 +271,7 @@
     </div>
     <div class="tabs" role="tablist" aria-label="Sticker book">
       <button type="button" role="tab" id="tabB" aria-selected="true" aria-controls="panB" data-tab="B">Stickers</button>
-      <button type="button" role="tab" id="tabM" aria-selected="false" aria-controls="panM" data-tab="M">Mood board</button>
+      <button type="button" role="tab" id="tabM" aria-selected="false" aria-controls="panM" data-tab="M">Agni's house</button>
       <button type="button" role="tab" id="tabL" aria-selected="false" aria-controls="panL" data-tab="L">Levels</button>
     </div>
     <div role="tabpanel" id="panB" aria-labelledby="tabB">
@@ -269,22 +280,26 @@
     </div>
     <div role="tabpanel" id="panM" aria-labelledby="tabM" hidden>
       <div class="row" style="justify-content:space-between;margin-bottom:10px">
-        <span class="muted" style="font-size:13px">Drag stickers anywhere. Tap one to turn, resize or remove it.</span>
-        <label class="row" style="gap:6px;font-size:13px"><span class="muted">Background</span>
-          <select id="boardBg"><option value="dots">Midnight dots</option><option value="cork">Cork board</option><option value="grid">Grid paper</option><option value="sunset">Sunset</option><option value="galaxy">Galaxy</option></select></label>
+        <span class="muted" style="font-size:13px">Every sticker is decor. Move it in, drag it around, tap Agni to say hi.</span>
+        <label class="row" style="gap:6px;font-size:13px"><span class="muted">Walls</span>
+          <select id="boardBg"><option value="lav">Lavender dream</option><option value="mint">Mint and lemon</option><option value="sky">Sky and candy</option><option value="peach">Peachy</option><option value="night">Starry night</option></select></label>
       </div>
-      <div class="board bg-dots" id="board"></div>
+      <div class="house hs-lav" id="house">
+        <div id="room"></div>
+        <div class="board" id="board"></div>
+        <button type="button" class="agni" id="agni" aria-label="Agni. Tap to say hi."></button>
+        <div class="agbub" id="agBub" hidden aria-live="polite"></div>
+      </div>
+      <p class="muted upg" id="upgHint"></p>
       <div class="boardtools" id="boardTools">
-        <span class="muted" id="btName" style="font-size:13px;flex:1;min-width:140px">Tap a sticker on the board to edit it</span>
-        <button type="button" class="btn small" data-bt="l" aria-label="Turn left">↺</button>
-        <button type="button" class="btn small" data-bt="r" aria-label="Turn right">↻</button>
+        <span class="muted" id="btName" style="font-size:13px;flex:1;min-width:140px">Tap an item in the house to edit it</span>
+        <button type="button" class="btn small" data-bt="f" aria-label="Flip">Flip</button>
         <button type="button" class="btn small" data-bt="sm" aria-label="Smaller">−</button>
         <button type="button" class="btn small" data-bt="bg" aria-label="Bigger">+</button>
-        <button type="button" class="btn small" data-bt="front">To front</button>
         <button type="button" class="btn small" data-bt="del">Remove</button>
-        <button type="button" class="btn small" id="boardClear">Clear board</button>
+        <button type="button" class="btn small" id="boardClear">Empty the house</button>
       </div>
-      <div class="label" style="margin:16px 0 8px">Your stickers · tap one to stick it on the board</div>
+      <div class="label" style="margin:16px 0 8px">Your decor · tap one to move it into Agni's house</div>
       <div class="tray" id="tray"></div>
     </div>
     <div role="tabpanel" id="panL" aria-labelledby="tabL" hidden>
@@ -318,6 +333,7 @@
   </div>
 </div>
 <script src="agni-brain.js"></script>
+<script src="decor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
