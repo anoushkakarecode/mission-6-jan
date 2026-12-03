@@ -483,7 +483,7 @@ function questSweep(quiet){
   else if(fresh.length){ const q=fresh[fresh.length-1], arr=QLINES[t]; qLine=(qLine+1)%arr.length;
     say(arr[qLine].replace("{q}",q.t).replace("{xp}",fresh.reduce((a,x)=>a+x.xp,0)).replace("{left}",core.filter(x=>!x.done).length)); chime(); }
   if(fresh.length) qJust=fresh.map(q=>q.id);
-  const nb=checkBadges(); if(nb.length){ renderShelf(nb.map(b=>b.id)); if(!cleared&&!lvlUp){ say("Naya badge unlock: "+nb.map(b=>b.name).join(", ")+"! Trophy shelf check kar.","sweet"); } }
+  const nb=checkBadges(); if(nb.length){ renderShelf(nb.map(b=>b.id)); if(!cleared&&!lvlUp){ say("Naya sticker: "+stickerNames(nb)+"! Sticker book mein dekh, mood board pe chipka de.","sweet"); } }
 }
 function renderQuests(){
   const k=dk(), d=day(k), list=questList(k), ul=$("quests"); ul.textContent="";
@@ -640,108 +640,358 @@ function showDay(k){
   if(subs.length){ const s=document.createElement("div"); s.className="muted"; s.style.fontSize="12px"; s.style.marginTop="4px"; s.textContent=subs.join(" · "); box.append(s); }
 }
 
-/* ---------- badges ---------- */
+/* ---------- badges = stickers ----------
+   daily  : earn again and again (each one stacks ×N), simple die-cut sticker
+   rare   : first milestones, scalloped seal with a ribbon
+   epic   : weeks of grind, shield with a foil shine
+   legend : the whole run, holographic starburst with sparkles */
+const ICONS={
+  flame:'<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 1.5-4.5 2.7-6 .3 2 1.1 3.2 2.3 3.7C10.4 8.2 10.8 5 12 2z" fill="#fff" stroke="none"/>',
+  pencil:'<path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M13.5 7l3 3"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="#fff"/>',
+  check:'<path d="M4.5 12.5l5 5L19.5 7" stroke-width="3"/>',
+  bolt:'<path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z" fill="#fff" stroke="none"/>',
+  sun:'<circle cx="12" cy="12" r="4.5" fill="#fff" stroke="none"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  mountain:'<path d="M2.5 20L9 9l4 6.5 2.5-4L21.5 20z" fill="#fff" stroke="none"/><path d="M9 9V3.5l3.5 1.7L9 7"/>',
+  moon:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z" fill="#fff" stroke="none"/>',
+  back:'<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/>',
+  list:'<path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.3 1.3L7 5M3.5 12l1.3 1.3L7 11M3.5 18l1.3 1.3L7 17"/>',
+  calendar:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.8" fill="#fff"/>',
+  wave:'<path d="M2 9c2.5-3 4.5-3 7 0s4.5 3 7 0 3.5-3 6-1"/><path d="M2 15.5c2.5-3 4.5-3 7 0s4.5 3 7 0 3.5-3 6-1"/>',
+  star:'<path d="M12 2.5l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="#fff" stroke="none"/>',
+  shield:'<path d="M12 2.5l8 3v6c0 5-3.4 8.8-8 10.5-4.6-1.7-8-5.5-8-10.5v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+  rocket:'<path d="M12 2.5c3.5 2.5 5 6.5 3.5 12h-7C7 9 8.5 5 12 2.5z"/><circle cx="12" cy="9" r="1.8"/><path d="M8.5 14.5L5.5 18l3.5-.5M15.5 14.5l3 3.5-3.5-.5M10.5 17.5l1.5 4 1.5-4"/>',
+  arrowUp:'<path d="M3 18l6-6 4 4 8-9"/><path d="M15 7h6v6"/>',
+  crown:'<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#fff" stroke="none"/>',
+  diamond:'<path d="M6.5 3.5h11l4 5.5L12 21 2.5 9z"/><path d="M2.5 9h19M9.5 3.5L8 9l4 12 4-12-1.5-5.5"/>',
+  infinity:'<path d="M7 8.5a3.5 3.5 0 1 0 0 7c3.5 0 6.5-7 10-7a3.5 3.5 0 1 1 0 7c-3.5 0-6.5-7-10-7z" stroke-width="2.8"/>',
+  heart:'<path d="M12 20.5s-8-4.8-8-11a4.5 4.5 0 0 1 8-2.8 4.5 4.5 0 0 1 8 2.8c0 6.2-8 11-8 11z" fill="#fff" stroke="none"/>',
+  trophy:'<path d="M7 3.5h10v5a5 5 0 0 1-10 0z" fill="#fff" stroke="none"/><path d="M7 5.5H4a3 3 0 0 0 3 4M17 5.5h3a3 3 0 0 1-3 4M12 13.5V17M8 21h8M9 17.5h6"/>',
+  wings:'<path d="M12 21c-1.2-4-1.2-8 0-12 1.2 4 1.2 8 0 12zM11 12C8 8 5 6.5 1.5 7c2 3 5 5 9.5 5zM13 12c3-4 6-5.5 9.5-5-2 3-5 5-9.5 5zM12 9c-1-2-1-4 0-6 1 2 1 4 0 6z" fill="#fff" stroke="none"/>'
+};
+const D=(id,name,ic,cap,col,how,why,shape)=>({id,term:"daily",name,ic,cap,col,how,why,shape,rep:c=>c.cnt[id]||0});
+const M=(term,id,name,ic,cap,col,how,why,p,shape,unit)=>({id,term,name,ic,cap,col,how,why,p,shape,unit});
 const BADGES=[
-  {id:"first", g:"1",    tier:"bronze", name:"First Flame",     how:"Finish your first 12-hour day"},
-  {id:"s3",    g:"3",    tier:"bronze", name:"Hat-trick",       how:"3 flame days in a row", streak:3},
-  {id:"back",  g:"↺",    tier:"bronze", name:"Comeback",        how:"Hit 12h the day after missing it"},
-  {id:"list",  g:"✓",    tier:"bronze", name:"Checklist Champ", how:"A 12h day with 3+ targets, all ticked"},
-  {id:"s7",    g:"7",    tier:"silver", name:"Week Warrior",    how:"7 flame days in a row", streak:7},
-  {id:"f10",   g:"10",   tier:"silver", name:"Double Digits",   how:"10 flame days in total", full:10},
-  {id:"h100",  g:"100h", tier:"silver", name:"Century",         how:"100 hours in total", hours:100},
-  {id:"x14",   g:"14h",  tier:"silver", name:"Extra Mile",      how:"14+ hours in a single day"},
-  {id:"early", g:"9pm",  tier:"silver", name:"Early Finisher",  how:"Hit 12h before 9 pm"},
-  {id:"sun",   g:"Sun",  tier:"silver", name:"Sunday Grinder",  how:"A full 12h on a Sunday"},
-  {id:"s14",   g:"14",   tier:"gold",   name:"Fortnight Fury",  how:"14 flame days in a row", streak:14},
-  {id:"f25",   g:"25",   tier:"gold",   name:"Quarter Century", how:"25 flame days in total", full:25},
-  {id:"h250",  g:"250h", tier:"gold",   name:"Iron Mind",       how:"250 hours in total", hours:250},
-  {id:"s21",   g:"21",   tier:"gold",   name:"Habit Forged",    how:"21 flame days in a row", streak:21},
-  {id:"s30",   g:"30",   tier:"legend", name:"Unstoppable",     how:"30 flame days in a row", streak:30},
-  {id:"h400",  g:"400h", tier:"legend", name:"Exam Ready",      how:"400 hours in total", hours:400},
-  {id:"q100",  g:"100Q", tier:"bronze", name:"Question Hunter", how:"Solve 100 questions in total"},
-  {id:"fc1",   g:"FC",   tier:"bronze", name:"Full Clear",      how:"Finish every daily quest in one day"},
-  {id:"dare1", g:"!",    tier:"bronze", name:"Daredevil",       how:"Complete Agni's dare"},
-  {id:"half",  g:"3pm",  tier:"bronze", name:"Halfway Hero",    how:"6 hours done by 3 pm"},
-  {id:"m1",    g:"M",    tier:"bronze", name:"Mission Accomplished", how:"Finish a mission before its deadline"},
-  {id:"q500",  g:"500Q", tier:"silver", name:"Problem Slayer",  how:"Solve 500 questions in total"},
-  {id:"qday",  g:"C",    tier:"silver", name:"Century Day",     how:"100 questions in a single day"},
-  {id:"fc5",   g:"FC5",  tier:"silver", name:"Quest Master",    how:"5 full-clear days"},
-  {id:"rise",  g:"↗",    tier:"silver", name:"On the Rise",     how:"Raise a mission score 3 times in a row"},
-  {id:"dawn",  g:"7am",  tier:"silver", name:"Sunrise Scholar", how:"Press Start before 7 am"},
-  {id:"lv5",   g:"L5",   tier:"silver", name:"Blaze",           how:"Reach level 5"},
-  {id:"q1000", g:"1kQ",  tier:"gold",   name:"Thousand Strikes", how:"Solve 1,000 questions in total"},
-  {id:"dare7", g:"7!",   tier:"gold",   name:"Agni's Favourite", how:"Complete 7 dares"},
-  {id:"m3",    g:"M3",   tier:"gold",   name:"Serial Finisher", how:"Finish 3 missions on time"},
-  {id:"fc15",  g:"FC15", tier:"gold",   name:"Quest Legend",    how:"15 full-clear days"},
-  {id:"q2500", g:"2.5k", tier:"legend", name:"Question Machine", how:"Solve 2,500 questions in total"},
-  {id:"lv10",  g:"L10",  tier:"legend", name:"Phoenix",         how:"Reach level 10"}
+  D("flame","Flame Day","flame","12 HRS",["#FF9F5C","#FF4F7B"],"Study the full 12 hours in one day.","The whole mission is this one day, repeated. Every flame counts.","circle"),
+  D("qs50","50 Club","pencil","50 Q",["#8B6CFF","#5B3FD6"],"Solve 50 questions in one day.","Fifty reps a day and the real paper starts to feel familiar.","tag"),
+  D("qday","Century Day","target","100 Q",["#FFC145","#FF7A2F"],"Solve 100 questions in one day.","A hundred questions is a whole mock's worth of practice in one day.","circle"),
+  D("fc1","Full Clear","check","CLEAR",["#4EE3A2","#1A9E86"],"Finish every daily quest (the dare is optional).","Not one loose end today. That's what toppers' days look like.","tag"),
+  D("dare1","Daredevil","bolt","DARE",["#FF5C8A","#B3175A"],"Complete Agni's dare of the day.","You took the harder road on purpose. That habit wins exams.","circle"),
+  D("dawn","Sunrise Scholar","sun","BEFORE 7AM",["#FFB45C","#FF6F61"],"Press Start before 7 am.","Morning hours are the quietest and the sharpest. You claimed them.","tag"),
+  D("half","Halfway Hero","clock","6H BY 3PM",["#5EC8FF","#5B5BFF"],"Have 6 hours done by 3 pm.","Half the mountain done before lunch fades. The rest feels downhill.","circle"),
+  D("x14","Extra Mile","mountain","14 HRS",["#8FE36B","#2E9E5B"],"Study 14 hours or more in one day.","You went past the promise. That buffer saves you on bad days.","tag"),
+  D("early","Early Finisher","moon","DONE BY 9PM",["#9A86FF","#3B2C91"],"Hit 12 hours before 9 pm.","Twelve done and still time to sleep properly. Smart and strong.","circle"),
+  D("back","Comeback","back","BACK",["#FF7A7A","#FF9F43"],"Hit 12 hours the day after missing it.","Falling isn't the story. Getting back up the next day is.","tag"),
+  D("list","Checklist Champ","list","ALL TICKED",["#4FC9FF","#2268E0"],"A 12-hour day with 3 or more targets, all ticked.","The hours actually went somewhere. Targets prove it.","circle"),
+  D("sun","Sunday Grinder","calendar","SUNDAY",["#FFD166","#FF5C8A"],"Do a full 12 hours on a Sunday.","While everyone takes the day off, you take the lead.","tag"),
+  D("deep","Deep Diver","wave","6 BLOCKS",["#38E1D6","#2563EB"],"Finish 6 focus blocks of 45+ minutes in one day.","Long, quiet focus is where the hard topics finally click.","circle"),
+  D("pb","Personal Best","star","NEW BEST",["#FFE066","#F08C00"],"Beat your best score on a mission.","Proof, in numbers, that you're getting better.","tag"),
+
+  M("rare","first","First Flame","flame","FIRST",["#FFD166","#FF5C8A"],"Finish your first 12-hour day.","The first one is the hardest. You did it.",c=>[c.full,1],"scallop","flame day"),
+  M("rare","s3","Hat-trick","#3","IN A ROW",["#FF8A5C","#E0457B"],"3 flame days in a row.","Three in a row and it's not luck anymore.",c=>[c.bestStreak,3],"hex","days in a row"),
+  M("rare","s7","Week Warrior","shield","7 IN A ROW",["#7C5CFF","#3A2A9E"],"7 flame days in a row.","A full week of 12s. Most people never manage one.",c=>[c.bestStreak,7],"scallop","days in a row"),
+  M("rare","f10","Double Digits","#10","FLAME DAYS",["#FF7A59","#C2185B"],"10 flame days in total.","Ten full days banked. Your calendar is turning orange.",c=>[c.full,10],"hex","flame days"),
+  M("rare","h100","Century","clock","100 HRS",["#4FC3F7","#3949AB"],"Study 100 hours in total.","A hundred hours. You're a different student from day one.",c=>[c.totalH,100],"scallop","hours"),
+  M("rare","q100","Question Hunter","target","100 Q",["#FFB74D","#E65100"],"Solve 100 questions in total.","The first hundred teach you how the paper thinks.",c=>[c.qT,100],"hex","questions"),
+  M("rare","q500","Problem Slayer","bolt","500 Q",["#F06292","#8E24AA"],"Solve 500 questions in total.","Five hundred down. The patterns are starting to repeat.",c=>[c.qT,500],"scallop","questions"),
+  M("rare","m1","Mission Accomplished","rocket","MISSION",["#26C6DA","#1565C0"],"Finish a mission before its deadline.","You set a deadline and beat it. Do exactly that on exam day.",c=>[c.onTime,1],"hex","missions"),
+  M("rare","rise","On the Rise","arrowUp","RISING",["#66BB6A","#00897B"],"Raise a mission score 3 times in a row.","Three climbs in a row is a trend, not luck.",c=>[c.rise?1:0,1],"scallop",""),
+  M("rare","fc5","Quest Master","check","5 CLEARS",["#69F0AE","#00796B"],"Get a full clear on 5 days.","Five perfect quest days. This is becoming who you are.",c=>[c.clears,5],"hex","full clears"),
+  M("rare","lv5","Blaze","flame","LEVEL 5",["#FFAB40","#F4511E"],"Reach level 5.","From a spark to a blaze. People can see this fire now.",c=>[c.lvl,5],"scallop","level"),
+
+  M("epic","s14","Fortnight Fury","shield","14 IN A ROW",["#7C5CFF","#FF5C8A"],"14 flame days in a row.","Two weeks without a single break in the chain. Unreal.",c=>[c.bestStreak,14],"shield","days in a row"),
+  M("epic","f25","Quarter Century","#25","FLAME DAYS",["#FF7043","#AD1457"],"25 flame days in total.","Twenty-five full days. Most of the run, done properly.",c=>[c.full,25],"oct","flame days"),
+  M("epic","h250","Iron Mind","diamond","250 HRS",["#90A4FF","#283593"],"Study 250 hours in total.","250 hours of focus. Pressure is how diamonds are made.",c=>[c.totalH,250],"shield","hours"),
+  M("epic","s21","Habit Forged","infinity","21 IN A ROW",["#00E5FF","#6200EA"],"21 flame days in a row.","21 days makes a habit. This is simply how you live now.",c=>[c.bestStreak,21],"oct","days in a row"),
+  M("epic","q1000","Thousand Strikes","target","1000 Q",["#FFCA28","#D84315"],"Solve 1,000 questions in total.","A thousand questions. Very little on the paper will surprise you.",c=>[c.qT,1000],"shield","questions"),
+  M("epic","fc15","Quest Legend","crown","15 CLEARS",["#FFD54F","#00897B"],"Get a full clear on 15 days.","Fifteen perfect days. That deserves a crown.",c=>[c.clears,15],"oct","full clears"),
+  M("epic","dare7","Agni's Favourite","heart","7 DARES",["#FF6FA5","#C2185B"],"Complete 7 of Agni's dares.","Seven dares done. Agni officially has a favourite.",c=>[c.dares,7],"shield","dares"),
+  M("epic","m3","Serial Finisher","rocket","3 MISSIONS",["#4DD0E1","#5E35B1"],"Finish 3 missions before their deadlines.","Three deadlines beaten. You finish what you start.",c=>[c.onTime,3],"oct","missions"),
+
+  M("legend","s30","Unstoppable","flame","30 IN A ROW",["#FF4F7B","#7C5CFF"],"30 flame days in a row.","Thirty days, every single one at 12. Nothing can stop you now.",c=>[c.bestStreak,30],"burst","days in a row"),
+  M("legend","h400","Exam Ready","trophy","400 HRS",["#FFD166","#FF5C8A"],"Study 400 hours in total.","400 hours. You walk in on exam day already ready.",c=>[c.totalH,400],"burst","hours"),
+  M("legend","q2500","Question Machine","bolt","2500 Q",["#5EE6A8","#7C5CFF"],"Solve 2,500 questions in total.","2,500 questions. You don't solve them anymore, you recognise them.",c=>[c.qT,2500],"burst","questions"),
+  M("legend","lv10","Phoenix","wings","LEVEL 10",["#FF9F43","#E0245E"],"Reach level 10.","You burned through every hard day and rose higher each time.",c=>[c.lvl,10],"burst","level"),
+  M("legend","lv15","Mission Ready","crown","LEVEL 15",["#FFE066","#7C5CFF"],"Reach level 15, the top of the fire path.","The top of the fire path. Mission 6 Jan: ready.",c=>[c.lvl,15],"burst","level")
 ];
+const TERMS={
+  daily:{name:"Daily",title:"Daily stickers",sub:"Short-term. Earn them again and again, and each one stacks (×2, ×3...)."},
+  rare:{name:"Rare",title:"Rare",sub:"Your first big milestones. One of each, ever."},
+  epic:{name:"Epic",title:"Epic",sub:"Long-term. Weeks of grind, with a foil finish."},
+  legend:{name:"Legendary",title:"Legendary",sub:"The whole run. Holographic, and very hard to get."}
+};
 function badgeCtx(){
   const tk=dk(), keys=dayList().filter(k=>k<=tk && k!==S.examDate);
-  let full=0,total=0,best=0,run=0,bestStreak=0,comeback=false,checklist=false,early=false,sunday=false,prev=null;
+  const cnt={}; BADGES.forEach(b=>{ if(b.rep) cnt[b.id]=0; });
+  let full=0,total=0,run=0,bestStreak=0,prev=null,qT=0;
   keys.forEach(k=>{
-    const ms=studied(k), f=ms>=GOAL_MS, d=S.days[k];
-    total+=ms; best=Math.max(best,ms);
+    const ms=studied(k), f=ms>=GOAL_MS, d=S.days[k]||{};
+    total+=ms;
     if(f){
-      full++; run++; bestStreak=Math.max(bestStreak,run);
-      if(prev===false) comeback=true;
-      if(parseDay(k).getDay()===0) sunday=true;
-      if(d && d.goals && d.goals.length>=3 && d.goals.every(g=>g.done)) checklist=true;
-      if(d && d.doneAt){ const t=new Date(d.doneAt); if(calKey(t)===k && t.getHours()<21) early=true; }
+      full++; run++; bestStreak=Math.max(bestStreak,run); cnt.flame++;
+      if(prev===false) cnt.back++;
+      if(parseDay(k).getDay()===0) cnt.sun++;
+      if(d.goals && d.goals.length>=3 && d.goals.every(g=>g.done)) cnt.list++;
+      if(d.doneAt){ const t=new Date(d.doneAt); if(calKey(t)===k && t.getHours()<21) cnt.early++; }
     } else if(k<tk) run=0;
     if(k<tk || f) prev=f;
+    if(ms>=14*H) cnt.x14++;
+    const qs=d.qs||0; qT+=qs; if(qs>=50) cnt.qs50++; if(qs>=100) cnt.qday++;
+    if(d.clearAt) cnt.fc1++;
+    if(d.qDone) cnt.dare1+=Object.keys(d.qDone).filter(x=>x.startsWith("dare:")).length;
+    if(d.firstAt){ const h=hrOf(d.firstAt); if(h>=4 && h<7) cnt.dawn++; }
+    if(d.halfAt){ const h=hrOf(d.halfAt); if(h>=DAY_CUTOFF_H && h<15) cnt.half++; }
+    if((k===tk ? liveBlocks(d) : (d.blocks||0))>=6) cnt.deep++;
   });
-  let qT=0,qBest=0,clears=0,dares=0,half=false,dawn=false;
-  Object.keys(S.days).forEach(k=>{ const d=S.days[k]; qT+=d.qs||0; qBest=Math.max(qBest,d.qs||0); if(d.clearAt) clears++;
-    if(d.qDone) dares+=Object.keys(d.qDone).filter(x=>x.startsWith("dare:")).length;
-    if(d.halfAt && hrOf(d.halfAt)<15 && hrOf(d.halfAt)>=DAY_CUTOFF_H) half=true;
-    if(d.firstAt && hrOf(d.firstAt)<7 && hrOf(d.firstAt)>=4) dawn=true; });
   let onTime=0, rise=false;
-  (S.missions||[]).forEach(m=>{ if(m.done>=m.n && m.wonAt && m.wonAt<=m.due) onTime++; const v=(m.scores||[]).map(x=>x.v); for(let i=3;i<v.length;i++) if(v[i]>v[i-1]&&v[i-1]>v[i-2]&&v[i-2]>v[i-3]) rise=true; });
-  const lvl=levelOf(totalXp());
-  return {full, totalH:total/3600e3, bestDayH:best/3600e3, bestStreak, run, comeback, checklist, early, sunday, qT, qBest, clears, dares, half, dawn, onTime, rise, lvl};
+  (S.missions||[]).forEach(m=>{
+    if(m.done>=m.n && m.wonAt && m.wonAt<=m.due) onTime++;
+    const v=(m.scores||[]).map(x=>x.v); let best=-Infinity;
+    v.forEach((x,i)=>{ if(i>0 && x>best) cnt.pb++; best=Math.max(best,x); });
+    for(let i=3;i<v.length;i++) if(v[i]>v[i-1] && v[i-1]>v[i-2] && v[i-2]>v[i-3]) rise=true;
+  });
+  return {cnt, full, totalH:total/H, bestStreak, run, qT, clears:cnt.fc1, dares:cnt.dare1, onTime, rise, lvl:levelOf(totalXp())};
 }
-function earned(b,c){
-  if(b.streak) return c.bestStreak>=b.streak;
-  if(b.full) return c.full>=b.full;
-  if(b.hours) return c.totalH>=b.hours;
-  return {first:c.full>=1, back:c.comeback, list:c.checklist, x14:c.bestDayH>=14, early:c.early, sun:c.sunday,
-    q100:c.qT>=100, q500:c.qT>=500, q1000:c.qT>=1000, q2500:c.qT>=2500, qday:c.qBest>=100, fc1:c.clears>=1, fc5:c.clears>=5, fc15:c.clears>=15,
-    dare1:c.dares>=1, dare7:c.dares>=7, half:c.half, dawn:c.dawn, m1:c.onTime>=1, m3:c.onTime>=3, rise:c.rise, lv5:c.lvl>=5, lv10:c.lvl>=10}[b.id];
+function bCount(b,c){ if(b.rep) return b.rep(c); const p=b.p(c); return p[0]>=p[1]?1:0; }
+function earned(b,c){ return bCount(b,c)>0; }
+function bProg(b,c){
+  const [h,n]=b.p(c);
+  if(b.unit==="level") return "Level "+Math.min(h,n)+" of "+n;
+  if(!b.unit) return h>=n?"Done":"Not yet";
+  return Math.min(Math.floor(h),n).toLocaleString("en-IN")+" / "+n.toLocaleString("en-IN")+" "+b.unit;
 }
+// returns stickers that are new or stacked since last time (for cheers)
 function checkBadges(){
-  S.badges=S.badges||{};
-  const c=badgeCtx(), fresh=BADGES.filter(b=>!S.badges[b.id] && earned(b,c));
-  fresh.forEach(b=>S.badges[b.id]=dk());
-  if(fresh.length) changed();
+  S.badges=S.badges||{}; S.bseen=S.bseen||{};
+  const c=badgeCtx(), fresh=[]; let dirty=false;
+  BADGES.forEach(b=>{
+    const n=bCount(b,c), seen=S.bseen[b.id]||0;
+    if(n>0 && !S.badges[b.id]){ S.badges[b.id]=dk(); dirty=true; }
+    if(n>seen) fresh.push(b);
+    if(n!==seen){ S.bseen[b.id]=n; dirty=true; }
+  });
+  if(dirty) changed();
   return fresh;
 }
-function medal(b, opts){
-  const el=document.createElement("div"); el.className="bdg t-"+b.tier+(opts&&opts.locked?" locked":"")+(opts&&opts.isNew?" new":"");
-  const m=document.createElement("div"); m.className="medal"; m.textContent=b.g;
-  const n=document.createElement("div"); n.className="nm"; n.textContent=b.name;
-  const h=document.createElement("div"); h.className="hw"; h.textContent=opts&&opts.note?opts.note:b.how;
-  el.append(m,n,h); el.title=b.name+": "+b.how; return el;
+function stickerNames(list){ return list.map(b=>b.name+((S.bseen[b.id]||0)>1?" ×"+S.bseen[b.id]:"")).join(", "); }
+
+/* --- sticker art: one SVG per badge, fancier the rarer it is --- */
+let stkN=0;
+function shapePath(shape){
+  const star=(n,r1,r2)=>{ let p=""; for(let i=0;i<n*2;i++){ const r=i%2?r2:r1, a=(-90+i*180/n)*Math.PI/180; p+=(i?"L":"M")+(60+r*Math.cos(a)).toFixed(1)+" "+(60+r*Math.sin(a)).toFixed(1); } return p+"Z"; };
+  const reg=(n,r,rot)=>{ let p=""; for(let i=0;i<n;i++){ const a=(rot+i*360/n)*Math.PI/180; p+=(i?"L":"M")+(60+r*Math.cos(a)).toFixed(1)+" "+(60+r*Math.sin(a)).toFixed(1); } return p+"Z"; };
+  return {
+    circle:"M60 7a53 53 0 1 1-.01 0Z",
+    tag:"M26 9h68a17 17 0 0 1 17 17v68a17 17 0 0 1-17 17H26A17 17 0 0 1 9 94V26A17 17 0 0 1 26 9Z",
+    scallop:star(20,55,49), hex:reg(6,56,-90), oct:reg(8,55,-67.5),
+    shield:"M60 5L107 19V56C107 87 86 107 60 117C34 107 13 87 13 56V19Z",
+    burst:star(12,59,45)
+  }[shape];
 }
+function stickerSvg(b){
+  const id="sk"+(++stkN), sh=shapePath(b.shape), c1=b.col[0], c2=b.col[1], t=b.term, fancy=t!=="daily", shiny=t==="epic"||t==="legend";
+  let s='<svg viewBox="-8 -8 136 136" class="stkart" aria-hidden="true"><defs>'+
+    '<linearGradient id="'+id+'g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+c1+'"/><stop offset="1" stop-color="'+c2+'"/></linearGradient>'+
+    '<clipPath id="'+id+'c"><path d="'+sh+'"/></clipPath>';
+  if(shiny) s+='<linearGradient id="'+id+'f" x1="0" y1="0" x2="1" y2="0"><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/></linearGradient>';
+  if(t==="legend") s+='<linearGradient id="'+id+'h" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6ad5"/><stop offset=".25" stop-color="#c774e8"/><stop offset=".5" stop-color="#8795e8"/><stop offset=".75" stop-color="#94d0ff"/><stop offset="1" stop-color="#ffe066"/></linearGradient>';
+  s+='</defs>';
+  s+='<path d="'+sh+'" fill="url(#'+id+'g)" stroke="#fff" stroke-width="9" stroke-linejoin="round" paint-order="stroke"/>';
+  s+='<g clip-path="url(#'+id+'c)">';
+  if(t==="legend") s+='<rect class="holo" x="-10" y="-10" width="140" height="140" fill="url(#'+id+'h)" opacity=".3"/>';
+  s+='<ellipse cx="36" cy="24" rx="50" ry="28" fill="#fff" opacity=".18"/>';
+  if(shiny) s+='<rect class="foil" x="-80" y="-20" width="90" height="160" fill="url(#'+id+'f)" transform="skewX(-18)"/>';
+  s+='</g>';
+  if(fancy) s+='<path d="'+sh+'" transform="translate(60 60) scale(.84) translate(-60 -60)" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2.2" stroke-dasharray="3 5"/>';
+  if(b.ic[0]==="#") s+='<text x="60" y="'+(fancy?66:68)+'" text-anchor="middle" font-size="46" font-weight="800" fill="#fff" font-family="Bricolage Grotesque, Inter, sans-serif">'+b.ic.slice(1)+'</text>';
+  else s+='<g transform="translate(38 '+(fancy?24:27)+') scale(1.85)" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">'+ICONS[b.ic]+'</g>';
+  const fs=b.cap.length>9?10.5:b.cap.length>6?12:13.5;
+  if(fancy){
+    s+='<path d="M8 79h104l-7 9.5 7 9.5H8l7-9.5z" fill="#160d2e" opacity=".85"/>';
+    s+='<text x="60" y="'+(92.5)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" letter-spacing=".8" fill="'+(t==="legend"?"#FFE38A":"#fff")+'" font-family="Inter, sans-serif">'+b.cap+'</text>';
+  } else {
+    s+='<text x="60" y="'+(b.shape==="tag"?94:93)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" letter-spacing=".8" fill="#fff" stroke="rgba(20,10,40,.35)" stroke-width="3" paint-order="stroke" font-family="Inter, sans-serif">'+b.cap+'</text>';
+  }
+  if(t==="legend"){
+    const sp=(x,y,r)=>'<path class="spark" transform="translate('+x+' '+y+') scale('+r+')" d="M0-6L1.5-1.5 6 0 1.5 1.5 0 6-1.5 1.5-6 0-1.5-1.5Z" fill="#FFE066"/>';
+    s+=sp(108,10,1.2)+sp(10,104,1)+sp(112,96,.8)+sp(6,14,.7);
+  }
+  return s+'</svg>';
+}
+function medal(b, opts){
+  opts=opts||{};
+  const el=document.createElement(opts.noClick?"div":"button"); if(!opts.noClick) el.type="button";
+  el.className="stk t-"+b.term+(opts.locked?" locked":"")+(opts.isNew?" new":"");
+  el.innerHTML=stickerSvg(b);
+  const n=document.createElement("div"); n.className="nm"; n.textContent=b.name; el.append(n);
+  const cnt=S.bseen&&S.bseen[b.id]; if(b.rep && cnt>1){ const x=document.createElement("span"); x.className="cnt"; x.textContent="×"+cnt; el.append(x); }
+  if(!opts.noClick) el.addEventListener("click",()=>openSticker(b.id));
+  return el;
+}
+
+/* --- sticker book --- */
+let sFilter="all";
 function renderShelf(newIds){
   const box=$("shelf"); box.textContent=""; S.badges=S.badges||{};
-  let n=0;
-  BADGES.forEach(b=>{ const on=!!S.badges[b.id]; if(on) n++;
-    box.append(medal(b,{locked:!on, isNew:newIds&&newIds.includes(b.id), note:on?"Earned "+fmtDate(S.badges[b.id]):b.how})); });
-  $("shCount").textContent=n+"/"+BADGES.length+" earned";
+  const c=badgeCtx();
+  let kinds=0, total=0;
+  BADGES.forEach(b=>{ const n=bCount(b,c); if(n>0){ kinds++; total+=n; } });
+  $("shCount").textContent=kinds+"/"+BADGES.length+" kinds · "+total+" stickers";
+  const fb=$("sFilter"); fb.textContent="";
+  [["all","All"],["daily","Daily"],["rare","Rare"],["epic","Epic"],["legend","Legendary"]].forEach(([k,l])=>{
+    const b=document.createElement("button"); b.type="button"; b.className="btn small"; b.textContent=l; b.setAttribute("aria-pressed",String(sFilter===k));
+    b.addEventListener("click",()=>{ sFilter=k; renderShelf(); }); fb.append(b);
+  });
+  Object.keys(TERMS).forEach(term=>{
+    if(sFilter!=="all" && sFilter!==term) return;
+    const T0=TERMS[term], list=BADGES.filter(b=>b.term===term);
+    const got=list.filter(b=>bCount(b,c)>0).length;
+    const h=document.createElement("div"); h.className="sgroup";
+    const ht=document.createElement("h3"); ht.textContent=T0.title; const hc=document.createElement("span"); hc.className="muted mono"; hc.textContent=" "+got+"/"+list.length; ht.append(hc);
+    const hs=document.createElement("p"); hs.className="muted"; hs.textContent=T0.sub;
+    h.append(ht,hs); box.append(h);
+    const grid=document.createElement("div"); grid.className="sgrid";
+    list.forEach(b=>{
+      const n=bCount(b,c), on=n>0;
+      const card=document.createElement("div"); card.className="sbk t-"+b.term+(on?"":" locked")+(newIds&&newIds.includes(b.id)?" new":"");
+      const art=document.createElement("button"); art.type="button"; art.className="sart"; art.innerHTML=stickerSvg(b); art.setAttribute("aria-label","Open "+b.name+" sticker");
+      art.addEventListener("click",()=>openSticker(b.id));
+      if(b.rep && n>0){ const x=document.createElement("span"); x.className="cnt"; x.textContent="×"+n; art.append(x); }
+      const nm=document.createElement("div"); nm.className="nm"; nm.textContent=b.name;
+      const how=document.createElement("div"); how.className="how"; how.textContent=b.how;
+      const ft=document.createElement("div"); ft.className="ft";
+      if(on) ft.textContent = b.rep ? "Earned "+n+" time"+(n>1?"s":"")+" · first on "+fmtDate(S.badges[b.id]) : "Earned on "+fmtDate(S.badges[b.id]);
+      else if(b.p){ const [hv,nd]=b.p(c); const tr=document.createElement("div"); tr.className="track"; const i=document.createElement("i"); i.style.width=Math.min(100,hv/nd*100)+"%"; tr.append(i); ft.append(tr, bProg(b,c)); }
+      else ft.textContent="Not yet. Today could be the day.";
+      card.append(art,nm,how,ft); grid.append(card);
+    });
+    box.append(grid);
+  });
+  if(!$("panM").hidden) renderBoard();
 }
+function openSticker(id){
+  const b=BADGES.find(x=>x.id===id); if(!b) return;
+  const c=badgeCtx(), n=bCount(b,c), dlg=$("stkDlg"), box=$("sdBody"); box.textContent="";
+  const art=document.createElement("div"); art.className="sdart"+(n?"":" locked"); art.innerHTML=stickerSvg(b);
+  const tm=document.createElement("span"); tm.className="sterm t-"+b.term; tm.textContent=TERMS[b.term].name+(b.rep?" · repeatable":" · one of a kind");
+  const nm=document.createElement("h3"); nm.id="sdName"; nm.textContent=b.name;
+  const how=document.createElement("p"); how.className="sdhow"; how.textContent=b.how;
+  const why=document.createElement("p"); why.className="sdwhy"; why.textContent="“"+b.why+"”";
+  const st=document.createElement("p"); st.className="muted"; st.style.fontSize="13px";
+  if(n) st.textContent = b.rep ? "Earned "+n+" time"+(n>1?"s":"")+", first on "+fmtDate(S.badges[b.id])+"." : "Earned on "+fmtDate(S.badges[b.id])+".";
+  else st.textContent = b.p ? "Progress: "+bProg(b,c)+"." : "Not earned yet.";
+  box.append(art,tm,nm,how,why,st);
+  if(b.p && !n){ const [hv,nd]=b.p(c); const tr=document.createElement("div"); tr.className="track"; const i=document.createElement("i"); i.style.width=Math.min(100,hv/nd*100)+"%"; tr.append(i); box.append(tr); }
+  const row=document.createElement("div"); row.className="row"; row.style.justifyContent="center"; row.style.marginTop="14px";
+  if(n){ const left=n-(S.board||[]).filter(p=>p.id===b.id).length;
+    const add=document.createElement("button"); add.type="button"; add.className="btn"; add.disabled=left<=0;
+    add.textContent=left>0?"Stick on mood board"+(n>1?" ("+left+" left)":""):"All copies are on your board";
+    add.addEventListener("click",()=>{ addToBoard(b.id); dlg.close(); showTab("M"); $("stickerSec").scrollIntoView({behavior:"smooth",block:"start"}); });
+    row.append(add); }
+  const cl=document.createElement("button"); cl.type="button"; cl.className="btn"; cl.textContent="Close"; cl.addEventListener("click",()=>dlg.close()); row.append(cl);
+  box.append(row);
+  if(dlg.showModal) dlg.showModal(); else dlg.setAttribute("open","");
+}
+$("stkDlg").addEventListener("click",e=>{ if(e.target.id==="stkDlg") $("stkDlg").close(); });
+
+/* --- tabs --- */
+function showTab(t){
+  ["B","M","L"].forEach(x=>{ $("tab"+x).setAttribute("aria-selected",String(x===t)); $("pan"+x).hidden=x!==t; });
+  if(t==="M") renderBoard(); if(t==="L") renderLevels();
+}
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+$("allLvls").addEventListener("click",()=>{ showTab("L"); $("stickerSec").scrollIntoView({behavior:"smooth",block:"start"}); });
+
+/* --- mood board: drag earned stickers around, saved in S.board as % positions --- */
+let selPin=null;
+function copiesLeft(id,c){ const b=BADGES.find(x=>x.id===id); return bCount(b,c)-(S.board||[]).filter(p=>p.id===id).length; }
+function addToBoard(id){
+  S.board=S.board||[];
+  const c=badgeCtx(); if(copiesLeft(id,c)<=0) return;
+  const p={u:Date.now().toString(36)+Math.random().toString(36).slice(2,5), id, x:15+Math.random()*70, y:18+Math.random()*64, r:Math.round(Math.random()*24-12), s:1};
+  S.board.push(p); selPin=p.u; changed(); renderBoard();
+}
+function renderBoard(){
+  const bd=$("board"), c=badgeCtx(); S.board=(S.board||[]).filter(p=>BADGES.some(b=>b.id===p.id));
+  bd.className="board bg-"+(S.boardBg||"dots"); $("boardBg").value=S.boardBg||"dots";
+  bd.textContent="";
+  if(!S.board.length){ const e=document.createElement("div"); e.className="bempty"; e.textContent="Your board is empty. Tap a sticker below to stick it here, then drag it anywhere."; bd.append(e); }
+  S.board.forEach((p,i)=>{
+    const b=BADGES.find(x=>x.id===p.id);
+    const el=document.createElement("button"); el.type="button"; el.className="pin t-"+b.term+(selPin===p.u?" sel":"");
+    el.style.left=p.x+"%"; el.style.top=p.y+"%"; el.style.zIndex=String(i+1);
+    el.style.setProperty("--s",p.s); el.style.setProperty("--r",p.r+"deg");
+    el.innerHTML=stickerSvg(b); el.setAttribute("aria-label",b.name+" sticker. Arrow keys move it.");
+    let sx=0, sy=0, moved=false, ox=0, oy=0;
+    el.addEventListener("pointerdown",e=>{ el.setPointerCapture(e.pointerId); sx=e.clientX; sy=e.clientY; ox=p.x; oy=p.y; moved=false; el.classList.add("drag"); });
+    el.addEventListener("pointermove",e=>{ if(!el.hasPointerCapture(e.pointerId)) return; const r=bd.getBoundingClientRect(), dx=e.clientX-sx, dy=e.clientY-sy;
+      if(Math.abs(dx)+Math.abs(dy)>4) moved=true;
+      p.x=Math.max(2,Math.min(98,ox+dx/r.width*100)); p.y=Math.max(3,Math.min(97,oy+dy/r.height*100)); el.style.left=p.x+"%"; el.style.top=p.y+"%"; });
+    el.addEventListener("pointerup",e=>{ el.classList.remove("drag"); if(moved){ changed(); } else { selPin=p.u; } renderBoardTools(); bd.querySelectorAll(".pin").forEach(x=>x.classList.remove("sel")); if(selPin===p.u) el.classList.add("sel"); });
+    el.addEventListener("keydown",e=>{ const m={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key]; if(!m) return; e.preventDefault(); p.x=Math.max(2,Math.min(98,p.x+m[0])); p.y=Math.max(3,Math.min(97,p.y+m[1])); el.style.left=p.x+"%"; el.style.top=p.y+"%"; changed(); });
+    el.addEventListener("focus",()=>{ selPin=p.u; renderBoardTools(); bd.querySelectorAll(".pin").forEach(x=>x.classList.toggle("sel",x===el)); });
+    bd.append(el);
+  });
+  // tray
+  const tray=$("tray"); tray.textContent="";
+  const avail=BADGES.filter(b=>bCount(b,c)>0);
+  if(!avail.length){ const e=document.createElement("p"); e.className="muted"; e.style.fontSize="13px"; e.textContent="No stickers yet. Finish a quest, solve 50 questions or hit 12 hours to earn your first."; tray.append(e); }
+  avail.forEach(b=>{ const left=copiesLeft(b.id,c);
+    const t=document.createElement("button"); t.type="button"; t.className="tri t-"+b.term; t.disabled=left<=0; t.innerHTML=stickerSvg(b);
+    t.title=b.name+(left>0?" · tap to stick ("+left+" left)":" · all on the board"); t.setAttribute("aria-label",t.title);
+    const k=document.createElement("span"); k.className="cnt"; k.textContent=left; t.append(k);
+    t.addEventListener("click",()=>addToBoard(b.id)); tray.append(t); });
+  renderBoardTools();
+}
+function renderBoardTools(){
+  const p=(S.board||[]).find(x=>x.u===selPin), on=!!p;
+  document.querySelectorAll("#boardTools [data-bt]").forEach(b=>b.disabled=!on);
+  $("btName").textContent = on ? BADGES.find(b=>b.id===p.id).name : "Tap a sticker on the board to edit it";
+}
+document.querySelectorAll("#boardTools [data-bt]").forEach(btn=>btn.addEventListener("click",()=>{
+  const i=(S.board||[]).findIndex(x=>x.u===selPin); if(i<0) return; const p=S.board[i];
+  ({ l:()=>p.r-=15, r:()=>p.r+=15, sm:()=>p.s=Math.max(.5,Math.round((p.s-.2)*10)/10), bg:()=>p.s=Math.min(2.4,Math.round((p.s+.2)*10)/10),
+     front:()=>{ S.board.splice(i,1); S.board.push(p); }, del:()=>{ S.board.splice(i,1); selPin=null; } })[btn.dataset.bt]();
+  changed(); renderBoard();
+}));
+$("board").addEventListener("click",e=>{ if(e.target.id==="board"){ selPin=null; renderBoard(); } });
+$("boardBg").addEventListener("change",e=>{ S.boardBg=e.target.value; changed(); renderBoard(); });
+$("boardClear").addEventListener("click",()=>{ const b=$("boardClear"); if(b.dataset.arm){ S.board=[]; selPin=null; delete b.dataset.arm; b.textContent="Clear board"; changed(); renderBoard(); } else { b.dataset.arm="1"; b.textContent="Tap again to clear"; setTimeout(()=>{ delete b.dataset.arm; b.textContent="Clear board"; },4000); } });
+
+/* --- levels: the whole fire path --- */
+const LVLWHY=["Every fire starts with one spark.","It's glowing. Keep feeding it.","The fire has caught. No going back now.","A steady flame. Bad days can't blow it out.","People can see this fire now.","Big enough to warm everyone around you.","Spreading into every subject.","Nothing in the syllabus is safe.","Fierce, hot and unstoppable.","You burned down and rose higher.","Brighter than every doubt.","Moving fast, leaving a trail of done chapters.","An explosion of preparation.","You forge your own stars now.","Mission 6 Jan: ready."];
+const LVLPERK={5:"Unlocks the Blaze sticker",10:"Unlocks the Phoenix sticker",15:"Unlocks the Mission Ready sticker"};
+function renderLevels(){
+  const xp=totalXp(), L=levelOf(xp), box=$("lvlList"); box.textContent="";
+  for(let i=1;i<=RANKS.length;i++){
+    const row=document.createElement("div"); row.className="lrow"+(i<L?" past":i===L?" now":" next");
+    const fl=document.createElement("div"); fl.className="lfl";
+    const sz=16+i*2.2, hue=Math.round(45-i*4.5);
+    fl.innerHTML='<svg viewBox="0 0 24 24" width="'+sz+'" height="'+sz+'" aria-hidden="true"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 1.5-4.5 2.7-6 .3 2 1.1 3.2 2.3 3.7C10.4 8.2 10.8 5 12 2z" fill="hsl('+(hue<0?hue+360:hue)+' 95% 62%)"/></svg>';
+    const num=document.createElement("div"); num.className="lnum mono"; num.textContent=i;
+    const body=document.createElement("div"); body.className="lbody";
+    const top=document.createElement("div"); top.className="ltop";
+    const nm=document.createElement("b"); nm.textContent=RANKS[i-1];
+    const need=document.createElement("span"); need.className="muted mono"; need.textContent=xpFor(i).toLocaleString("en-IN")+" XP";
+    top.append(nm,need);
+    const why=document.createElement("div"); why.className="lwhy"; why.textContent=LVLWHY[i-1]+(LVLPERK[i]?" · "+LVLPERK[i]+".":"");
+    body.append(top,why);
+    if(i===L){ const hi=xpFor(L+1), lo=xpFor(L); const tr=document.createElement("div"); tr.className="track"; const f=document.createElement("i"); f.style.width=Math.min(100,(xp-lo)/(hi-lo)*100)+"%"; tr.append(f);
+      const yh=document.createElement("div"); yh.className="lhere"; yh.textContent="You are here · "+xp.toLocaleString("en-IN")+" XP · "+(hi-xp).toLocaleString("en-IN")+" to "+rankOf(L+1); body.append(tr,yh); }
+    else if(i<L){ const d=document.createElement("div"); d.className="lhere muted"; d.textContent="Reached"; body.append(d); }
+    row.append(fl,num,body); box.append(row);
+  }
+  const g=$("xpGuide"); g.textContent="";
+  const h=document.createElement("div"); h.className="label"; h.style.marginBottom="8px"; h.textContent="How you earn XP"; g.append(h);
+  [["Every hour studied","10 XP"],["Every 5 questions solved","1 XP"],["Questions goal / double goal","40 / +20 XP"],["Tracked quest","30 XP"],["Tick-off quest","20 XP"],["Your own daily quest","25 XP"],["Agni's dare","60 XP"],["Full clear","+50 XP"],["12-hour flame day","+100 XP"],["Mission finished","75 XP"],["Mission score logged","5 XP"]].forEach(([a,b])=>{
+    const r=document.createElement("div"); r.className="xprow"; const x=document.createElement("span"); x.textContent=a; const y=document.createElement("b"); y.className="mono"; y.textContent=b; r.append(x,y); g.append(r); });
+}
+
 function renderNext(){
   const c=badgeCtx(), today=studied(), tk=dk();
   let best=null;
-  BADGES.forEach(b=>{
-    if(S.badges&&S.badges[b.id]) return;
-    let have, need, unit;
-    if(b.streak){ have=c.run; need=b.streak; unit="flame days in a row"; }
-    else if(b.full){ have=c.full; need=b.full; unit="flame days"; }
-    else if(b.hours){ have=c.totalH; need=b.hours; unit="hours"; }
-    else return;
-    const p=have/need; if(!best || p>best.p) best={b,p,have,need,unit};
-  });
+  BADGES.forEach(b=>{ if(!b.p || !b.unit) return; const [h,n]=b.p(c); if(h>=n) return; const p=h/n; if(!best || p>best.p) best={b,p}; });
   const line=$("nbLine"), sub=$("nbSub");
   line.textContent="";
   if(today<GOAL_MS){
@@ -753,10 +1003,7 @@ function renderNext(){
     const em=document.createElement("em"); em.textContent=(S.days[tk]&&S.days[tk].sticker)||"Legend day"; line.append(em);
     $("nbFill").style.width="100%";
   }
-  if(best){
-    const left = best.unit==="hours" ? Math.ceil(best.need-best.have)+" more hours" : (best.need-Math.floor(best.have))+" more "+best.unit;
-    sub.textContent="Next badge: "+best.b.name+", "+left+". Streak right now: "+streakNow()+".";
-  } else sub.textContent="Every badge earned. Absolute legend.";
+  sub.textContent = best ? "Next sticker: "+best.b.name+" ("+bProg(best.b,c)+"). Streak right now: "+streakNow()+"." : "Every milestone sticker earned. Absolute legend.";
 }
 
 /* ---------- 12h celebration ---------- */
@@ -801,7 +1048,7 @@ function celebrate(){
   $("celLine").textContent=line;
   $("celStats").textContent=hm(studied())+" today · streak "+st+" · "+full+" flame day"+(full===1?"":"s");
   const cb=$("celBadges"); cb.textContent="";
-  if(fresh.length){ const lab=document.createElement("div"); lab.className="label"; lab.style.width="100%"; lab.textContent=fresh.length>1?"New badges unlocked":"New badge unlocked"; cb.append(lab); fresh.forEach(b=>cb.append(medal(b,{isNew:true}))); }
+  if(fresh.length){ const lab=document.createElement("div"); lab.className="label"; lab.style.width="100%"; lab.textContent=fresh.length>1?"New stickers":"New sticker"; cb.append(lab); fresh.forEach(b=>cb.append(medal(b,{isNew:true,noClick:true}))); }
   $("celebrate").hidden=false; $("celKeep").focus();
   fanfare(); confetti();
   say(line.length<230?line:EVENTS.done[t], "sweet");
@@ -816,7 +1063,7 @@ document.addEventListener("keydown", e=>{ if(e.key==="Escape" && !$("celebrate")
 function badgeSweep(){
   const fresh=checkBadges(); if(!fresh.length) return;
   renderShelf(fresh.map(b=>b.id)); renderNext(); chime();
-  say("Naya badge unlock: "+fresh.map(b=>b.name).join(", ")+"! Trophy shelf check kar.", "sweet");
+  say("Naya sticker: "+stickerNames(fresh)+"! Sticker book mein dekh, mood board pe chipka de.", "sweet");
 }
 
 /* ---------- main render ---------- */
@@ -915,8 +1162,8 @@ function context(){
   return "Live stats right now: studied today "+hm(studied())+" of 12h ("+$("pace").textContent+"). Timer is "+(S.running?"running on "+S.running.subj:"paused")+". Days left to the exam: "+$("daysLeft").textContent+". Exam date: "+fmtDate(S.examDate)+". Today's subjects: "+subj+". Targets done: "+d.goals.filter(g=>g.done).length+"/"+d.goals.length+(d.goals.length?" ("+d.goals.map(g=>(g.done?"[x] ":"[ ] ")+g.t).join("; ")+")":"")+". Full-12h-day streak: "+$("stStreak").textContent+". Local time: "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+"."+questContext()+missionContext();
 }
 function questContext(){
-  const q=questSummary(), earnedB=BADGES.filter(b=>S.badges&&S.badges[b.id]).map(b=>b.name);
-  return "\nGame layer: level "+q.lvl+" ("+q.rank+"), "+q.xp+" XP, "+q.toNext+" XP to "+q.next+", +"+q.today+" XP today. Questions solved today: "+q.qs+"/"+q.qGoal+". Today's quests"+(q.clear?" (FULL CLEAR done)":"")+": "+q.list.map(x=>(x.done?"[x] ":x.missed?"[missed] ":"[ ] ")+x.t+(x.need>1&&!x.missed?" ("+Math.floor(x.have*10)/10+"/"+Math.floor(x.need*10)/10+")":"")).join("; ")+". Badges earned: "+(earnedB.join(", ")||"none yet")+" ("+earnedB.length+"/"+BADGES.length+"). If they ask what to do next, point at the closest unfinished quest.";
+  const q=questSummary(), earnedB=BADGES.filter(b=>S.bseen&&S.bseen[b.id]>0).map(b=>b.name+(b.rep&&S.bseen[b.id]>1?" x"+S.bseen[b.id]:"")+" ("+b.term+")");
+  return "\nGame layer: level "+q.lvl+" ("+q.rank+"), "+q.xp+" XP, "+q.toNext+" XP to "+q.next+", +"+q.today+" XP today. Questions solved today: "+q.qs+"/"+q.qGoal+". Today's quests"+(q.clear?" (FULL CLEAR done)":"")+": "+q.list.map(x=>(x.done?"[x] ":x.missed?"[missed] ":"[ ] ")+x.t+(x.need>1&&!x.missed?" ("+Math.floor(x.have*10)/10+"/"+Math.floor(x.need*10)/10+")":"")).join("; ")+". Stickers (badges) earned: "+(earnedB.join(", ")||"none yet")+" ("+earnedB.length+"/"+BADGES.length+"). If they ask what to do next, point at the closest unfinished quest.";
 }
 function missionContext(){
   const ms=missionSummary(); if(!ms.length) return " Missions: none yet.";
