@@ -132,8 +132,11 @@ function dropWake(){ try{ wake && wake.release(); }catch(e){} wake=null; }
 // minutes of a timed segment that fell between 5 am and 12 pm (for the morning quest)
 function amPart(a,b){ const d=new Date(a); if(d.getHours()<DAY_CUTOFF_H) return 0; d.setHours(12,0,0,0); return Math.max(0, Math.min(b,+d)-a); }
 function addSeg(r,n){ const d=day(dk()); addMs(dk(), r.subj, n-r.start); d.amMs=(d.amMs||0)+amPart(r.start,n); }
+// a focus block = 45 min (or your Pomodoro length if shorter); a long unbroken run counts as several
+const blockMs = () => Math.min(45,S.pomo.focus)*60e3;
+const liveBlocks = d => (d.blocks||0) + (S.running ? Math.floor((Date.now()-S.running.blockStart)/blockMs()) : 0);
 function start(){ if(S.running) return; const n=Date.now(); const d=day(dk()); if(!d.firstAt) d.firstAt=n; S.running={start:n, blockStart:n, subj:S.curSubj}; S.breakUntil=0; changed(); holdWake(); ctx(); event("start"); render(); }
-function pause(silent){ const r=S.running; if(!r) return; const n=Date.now(); rollover(n); addSeg(r,n); if(n-r.blockStart>=Math.min(45,S.pomo.focus)*60e3){ const d=day(dk()); d.blocks=(d.blocks||0)+1; } S.running=null; changed(); dropWake(); if(!silent) event("pause"); render(); }
+function pause(silent){ const r=S.running; if(!r) return; const n=Date.now(); rollover(n); addSeg(r,n); const bl=Math.floor((n-r.blockStart)/blockMs()); if(bl>0){ const d=day(dk()); d.blocks=(d.blocks||0)+bl; } S.running=null; changed(); dropWake(); if(!silent) event("pause"); render(); }
 $("startBtn").addEventListener("click",()=> S.running ? pause() : start());
 $("subjSel").addEventListener("change",e=>{
   S.curSubj=e.target.value;
@@ -360,8 +363,8 @@ const activeMissions = () => (S.missions||[]).filter(m=>m.done<m.n);
 // auto quests: progress is read from what the timer already knows. val() returns [have, need] or "missed"
 const QAUTO = {
   am3:    {t:"3 hours before 12 pm",          g:"AM",  when:h=>h<9||h>=20,  val:(d)=>{ const v=amLive(d)/H; return v<3 && new Date().getHours()>=12 && wakeKey()===dk() ? "missed" : [v,3]; }, fmt:v=>r1(v)+"h"},
-  blocks4:{t:"4 focus blocks of 45+ min",     g:"×4",  val:(d)=>[d.blocks||0,4]},
-  blocks6:{t:"6 focus blocks of 45+ min",     g:"×6",  val:(d)=>[d.blocks||0,6]},
+  blocks4:{t:"4 focus blocks of 45+ min",     g:"×4",  val:(d)=>[liveBlocks(d),4]},
+  blocks6:{t:"6 focus blocks of 45+ min",     g:"×6",  val:(d)=>[liveBlocks(d),6]},
   subj3:  {t:"20+ min on 3 different subjects", g:"3S", val:()=>[subjCount(),3]},
   half:   {t:"6 hours done by 3 pm",          g:"6h",  when:h=>h<12||h>=20, val:(d)=>{ if(d.halfAt) return hrOf(d.halfAt)<15?[6,6]:"missed"; if(new Date().getHours()>=15 && wakeKey()===dk()) return "missed"; return [studied()/H,6]; }, fmt:v=>r1(v)+"h"},
   early:  {t:"Press Start before 8 am",       g:"8am", when:h=>h<7||h>=20,  val:(d)=>{ if(d.firstAt) return hrOf(d.firstAt)<8&&hrOf(d.firstAt)>=4?[1,1]:"missed"; return new Date().getHours()>=8&&wakeKey()===dk()?"missed":[0,1]; }},
@@ -410,6 +413,8 @@ function questSet(k){
     changed();
   }
   d.qc=d.qc||{}; d.qDone=d.qDone||{};
+  // hours timed before block tracking existed: credit them as blocks once
+  if(!d.blocksFix){ d.blocks=Math.max(d.blocks||0, Math.floor(d.ms/(Math.max(45,S.pomo.focus)*60e3))); d.blocksFix=1; changed(); }
   return d.qset;
 }
 // every quest for a day, with its live state
