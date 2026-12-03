@@ -398,3 +398,9 @@ input[type=time]{background:var(--bg);border:1px solid var(--line);border-radius
 .agbub.top.pop{animation:bubpop2 .35s cubic-bezier(.3,1.6,.6,1)}
 @keyframes bubpop2{from{transform:translate(-50%,0) scale(.5);opacity:0}}
 @media (max-width:560px){.agni{width:13%}}
+.pin.ghost{cursor:default;pointer-events:none}
+.house.dreaming .agni{pointer-events:none}
+.dreamtag{position:absolute;left:50%;bottom:3%;transform:translateX(-50%);z-index:5000;background:#fff;color:#c2456a;border:2px solid #ffb3c7;border-radius:999px;padding:5px 14px;font-size:12.5px;font-weight:800;white-space:nowrap}
+.dreamoff #boardTools,.dreamoff #tray{opacity:.35;pointer-events:none}
+@media (max-width:560px){.dreamtag{font-size:10px;padding:3px 9px}}
+.pin .sp{display:none}

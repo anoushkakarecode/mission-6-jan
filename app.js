@@ -838,15 +838,20 @@ function stickerNames(list){ return list.map(b=>b.name+((S.bseen[b.id]||0)>1?" �
 /* --- sticker art: every badge is a piece of decor for Agni's house (decor.js) --- */
 DECOR.mountDefs();
 const itemOf = id => DECOR.items[id] || {name:"Mystery box", thx:"Kya hai yeh? Jo bhi hai, pyaara hai!"};
-function stickerSvg(b){ return DECOR.svg(b.id,"stkart"); }
+// repeat stickers upgrade instead of stacking copies: earn it 1, 2, 3, 5, 8, 12 times for levels 1 to 6
+const UP_AT=[1,2,3,5,8,12];
+const upLv = n => { let L=0; UP_AT.forEach((t,i)=>{ if(n>=t) L=i+1; }); return Math.max(1,L); };
+const nextUp = n => UP_AT.find(t=>t>n);
+function stickerSvg(b,n){ return DECOR.svg(b.id,"stkart", b.rep ? upLv(n==null?bCount(b,badgeCtx()):n) : 1); }
 function medal(b, opts){
   opts=opts||{};
   const el=document.createElement(opts.noClick?"div":"button"); if(!opts.noClick) el.type="button";
   el.className="stk t-"+b.term+(opts.locked?" locked":"")+(opts.isNew?" new":"");
-  el.innerHTML=stickerSvg(b);
+  const cnt=S.bseen&&S.bseen[b.id];
+  el.innerHTML=stickerSvg(b,cnt||1);
   const n=document.createElement("div"); n.className="nm"; n.textContent=b.name;
   const it=document.createElement("div"); it.className="itm"; it.textContent=itemOf(b.id).name; el.append(n,it);
-  const cnt=S.bseen&&S.bseen[b.id]; if(b.rep && cnt>1){ const x=document.createElement("span"); x.className="cnt"; x.textContent="×"+cnt; el.append(x); }
+  if(b.rep && cnt>1){ const x=document.createElement("span"); x.className="cnt"; x.textContent="Lv "+upLv(cnt); el.append(x); }
   if(!opts.noClick) el.addEventListener("click",()=>openSticker(b.id));
   return el;
 }
@@ -876,14 +881,14 @@ function renderShelf(newIds){
     list.forEach(b=>{
       const n=bCount(b,c), on=n>0;
       const card=document.createElement("div"); card.className="sbk t-"+b.term+(on?"":" locked")+(newIds&&newIds.includes(b.id)?" new":"");
-      const art=document.createElement("button"); art.type="button"; art.className="sart"; art.innerHTML=stickerSvg(b); art.setAttribute("aria-label","Open "+b.name+" sticker");
+      const art=document.createElement("button"); art.type="button"; art.className="sart"; art.innerHTML=stickerSvg(b,n); art.setAttribute("aria-label","Open "+b.name+" sticker");
       art.addEventListener("click",()=>openSticker(b.id));
-      if(b.rep && n>0){ const x=document.createElement("span"); x.className="cnt"; x.textContent="×"+n; art.append(x); }
+      if(b.rep && n>0){ const x=document.createElement("span"); x.className="cnt"; x.textContent="Lv "+upLv(n); art.append(x); }
       const nm=document.createElement("div"); nm.className="nm"; nm.textContent=b.name;
       const itm=document.createElement("div"); itm.className="itm"; itm.textContent=itemOf(b.id).name;
       const how=document.createElement("div"); how.className="how"; how.textContent=b.how;
       const ft=document.createElement("div"); ft.className="ft";
-      if(on) ft.textContent = b.rep ? "Earned "+n+" time"+(n>1?"s":"")+" · first on "+fmtDate(S.badges[b.id]) : "Earned on "+fmtDate(S.badges[b.id]);
+      if(on) ft.textContent = b.rep ? "Earned "+n+"×"+(nextUp(n)?" · Lv "+(upLv(n)+1)+" at "+nextUp(n):" · max level") : "Earned on "+fmtDate(S.badges[b.id]);
       else if(b.p){ const [hv,nd]=b.p(c); const tr=document.createElement("div"); tr.className="track"; const i=document.createElement("i"); i.style.width=Math.min(100,hv/nd*100)+"%"; tr.append(i); ft.append(tr, bProg(b,c)); }
       else ft.textContent="Not yet. Today could be the day.";
       card.append(art,nm,itm,how,ft); grid.append(card);
@@ -895,21 +900,21 @@ function renderShelf(newIds){
 function openSticker(id){
   const b=BADGES.find(x=>x.id===id); if(!b) return;
   const c=badgeCtx(), n=bCount(b,c), dlg=$("stkDlg"), box=$("sdBody"); box.textContent="";
-  const art=document.createElement("div"); art.className="sdart"+(n?"":" locked"); art.innerHTML=stickerSvg(b);
+  const art=document.createElement("div"); art.className="sdart"+(n?"":" locked"); art.innerHTML=stickerSvg(b,n);
   const tm=document.createElement("span"); tm.className="sterm t-"+b.term; tm.textContent=TERMS[b.term].name+(b.rep?" · repeatable":" · one of a kind");
   const nm=document.createElement("h3"); nm.id="sdName"; nm.textContent=b.name;
   const itm=document.createElement("p"); itm.className="sditm"; itm.textContent="Decor: "+itemOf(b.id).name;
   const how=document.createElement("p"); how.className="sdhow"; how.textContent=b.how;
   const why=document.createElement("p"); why.className="sdwhy"; why.textContent="“"+b.why+"”";
   const st=document.createElement("p"); st.className="muted"; st.style.fontSize="13px";
-  if(n) st.textContent = b.rep ? "Earned "+n+" time"+(n>1?"s":"")+", first on "+fmtDate(S.badges[b.id])+"." : "Earned on "+fmtDate(S.badges[b.id])+".";
+  if(n) st.textContent = b.rep ? "Level "+upLv(n)+" of 6 · earned "+n+" time"+(n>1?"s":"")+", first on "+fmtDate(S.badges[b.id])+". "+(nextUp(n)?"Earn it "+(nextUp(n)-n)+" more time"+(nextUp(n)-n>1?"s":"")+" to upgrade it in Agni's house.":"Fully upgraded!") : "Earned on "+fmtDate(S.badges[b.id])+".";
   else st.textContent = b.p ? "Progress: "+bProg(b,c)+"." : "Not earned yet.";
   box.append(art,tm,nm,itm,how,why,st);
   if(b.p && !n){ const [hv,nd]=b.p(c); const tr=document.createElement("div"); tr.className="track"; const i=document.createElement("i"); i.style.width=Math.min(100,hv/nd*100)+"%"; tr.append(i); box.append(tr); }
   const row=document.createElement("div"); row.className="row"; row.style.justifyContent="center"; row.style.marginTop="14px";
-  if(n){ const left=n-(S.board||[]).filter(p=>p.id===b.id).length;
+  if(n){ const left=copiesLeft(b.id,c);
     const add=document.createElement("button"); add.type="button"; add.className="btn"; add.disabled=left<=0;
-    add.textContent=left>0?"Put in Agni's house"+(n>1?" ("+left+" left)":""):"All copies are in the house";
+    add.textContent=left>0?"Put in Agni's house":"Already in Agni's house";
     add.addEventListener("click",()=>{ addToBoard(b.id); dlg.close(); showTab("M"); $("stickerSec").scrollIntoView({behavior:"smooth",block:"start"}); });
     row.append(add); }
   const cl=document.createElement("button"); cl.type="button"; cl.className="btn"; cl.textContent="Close"; cl.addEventListener("click",()=>dlg.close()); row.append(cl);
@@ -928,23 +933,23 @@ $("allLvls").addEventListener("click",()=>{ showTab("L"); $("stickerSec").scroll
 
 /* --- Agni's house: earned decor goes into his isometric room, saved in S.board as % positions (bottom-centre anchor) --- */
 let selPin=null;
-const TIER_S={daily:.8, rare:1, epic:1.2, legend:1.3};
 // room floor in % of the house box (svg 800x560): back (50,30.4) left (11.25,58) right (88.75,58) front (50,85.7)
 function floorPt(){ const u=.15+Math.random()*.7, v=.15+Math.random()*.7; return {x:(400+(u-v)*310)/8, y:(170+(u+v)*155)/5.6}; }
-// try a few floor spots, keep the one furthest from everything already placed
-function freeSpot(){ let best=null, bd=-1; for(let i=0;i<14;i++){ const q=floorPt(); const d=Math.min(99,...(S.board||[]).map(p=>Math.hypot(p.x-q.x,(p.y-q.y)*1.4))); if(d>bd){ bd=d; best=q; } } return best; }
-function copiesLeft(id,c){ const b=BADGES.find(x=>x.id===id); return bCount(b,c)-(S.board||[]).filter(p=>p.id===id).length; }
+function copiesLeft(id,c){ const b=BADGES.find(x=>x.id===id); return Math.min(1,bCount(b,c))-(S.board||[]).filter(p=>p.id===id).length; }
+// put an item in its own spot (on its furniture if that is in the house)
+function slotIt(p){ const q=DECOR.spot(p.id,new Set(S.board.map(x=>x.id))); if(!q) return; Object.assign(p,q); p.auto=1; }
+function settle(){ S.board.forEach(p=>{ if(p.auto) slotIt(p); }); }
+function autoArrange(){ S.board.forEach(slotIt); }
 function houseMigrate(){
   S.board=(S.board||[]).filter(p=>BADGES.some(b=>b.id===p.id));
-  S.board.forEach(p=>{ if(p.v2) return; const b=BADGES.find(x=>x.id===p.id), q=floorPt(); p.x=q.x; p.y=q.y; p.s=TIER_S[b.term]; p.f=0; delete p.r; p.v2=1; });
+  if(S.board.some(p=>!p.v3)){ const seen=new Set(); S.board=S.board.filter(p=>!seen.has(p.id)&&seen.add(p.id)); S.board.forEach(p=>{ delete p.r; delete p.v2; p.v3=1; }); autoArrange(); changed(); }
   if(!DECOR.THEMES[S.boardBg]) S.boardBg="lav";
 }
 function addToBoard(id){
   S.board=S.board||[];
   const c=badgeCtx(); if(copiesLeft(id,c)<=0) return;
-  const b=BADGES.find(x=>x.id===id), q=freeSpot();
-  const p={u:Date.now().toString(36)+Math.random().toString(36).slice(2,5), id, x:q.x, y:q.y, s:TIER_S[b.term], f:0, v2:1};
-  S.board.push(p); selPin=p.u; changed(); renderBoard(); agniThanks(p);
+  const p={u:Date.now().toString(36)+Math.random().toString(36).slice(2,5), id, v3:1};
+  S.board.push(p); slotIt(p); settle(); selPin=p.u; dream=false; changed(); renderBoard(); agniThanks(p);
 }
 function agniMood(){ const ms=studied(), h=new Date().getHours();
   if(ms>=GOAL_MS) return "party";
@@ -977,27 +982,44 @@ const AG_TAP={sweet:["Hehe, gudgudi hoti hai! Chal ek aur ghanta, phir naya stic
 $("agni").addEventListener("click",e=>{ e.stopPropagation(); squeak(); const el=$("agni"); el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop"); setTimeout(()=>el.classList.remove("hop"),700);
   const L=AG_TAP[tone()]; agBubble(L[Math.floor(Math.random()*L.length)],4500); });
 setInterval(()=>{ if(document.hidden || $("panM").hidden || Date.now()-ag.busy<9000) return; const q=floorPt(); agWalk(q.x,q.y); if(ag.mood!==agniMood()) drawAgni(agniMood()); },15000);
+let dream=false;
+function renderDream(){
+  const bd=$("board"); $("room").innerHTML=DECOR.room(15,S.boardBg,new Date().getHours()); bd.textContent="";
+  const all=new Set(BADGES.map(b=>b.id));
+  BADGES.forEach(b=>{ const q=DECOR.spot(b.id,all), el=document.createElement("div");
+    el.className="pin ghost"+(q.f?" flip":""); el.style.left=q.x+"%"; el.style.top=q.y+"%"; el.style.zIndex=String(q.z); el.style.setProperty("--s",q.s);
+    el.innerHTML=DECOR.svg(b.id,"stkart",b.rep?6:1,true); el.title=itemOf(b.id).name; bd.append(el); });
+  const tag=document.createElement("div"); tag.className="dreamtag"; tag.textContent="Dream house · every sticker earned, every upgrade maxed"; bd.append(tag);
+  drawAgni("party"); ag.x=46; ag.y=64; placeAgni();
+}
 function renderBoard(){
   houseMigrate();
   const bd=$("board"), c=badgeCtx(), lv=levelOf(totalXp()), th=S.boardBg;
-  $("house").className="house hs-"+th; $("boardBg").value=th;
+  $("house").className="house hs-"+th+(dream?" dreaming":""); $("boardBg").value=th;
+  $("dreamBtn").textContent=dream?"Back to my house":"See the dream house";
+  $("dreamBtn").setAttribute("aria-pressed",String(dream));
+  // what to earn next, in build order (basics first)
+  const want=Object.keys(DECOR.items).map(id=>BADGES.find(b=>b.id===id)).find(b=>b&&bCount(b,c)<1);
+  const nx=DECOR.nextUpg(lv);
+  $("upgHint").textContent=(want?"Next for the house: "+itemOf(want.id).name+" ("+want.name+": "+want.how.replace(/\.$/,"")+"). ":"Every item earned! ")
+    +(nx ? "Room upgrade at level "+nx[0]+": "+nx[1]+"." : "Every room upgrade unlocked.");
+  if(dream){ renderDream(); $("tray").parentElement.classList.add("dreamoff"); return; }
   $("room").innerHTML=DECOR.room(lv,th,new Date().getHours());
-  const nx=DECOR.nextUpg(lv); $("upgHint").textContent = nx ? "Level "+lv+" · next house upgrade at level "+nx[0]+": "+nx[1]+"." : "Level "+lv+" · every house upgrade unlocked!";
   bd.textContent="";
   if(!S.board.length){ const e=document.createElement("div"); e.className="bempty"; e.textContent="Agni's house is empty. Tap a sticker below to move it in."; bd.append(e); }
   S.board.forEach(p=>{
     const b=BADGES.find(x=>x.id===p.id);
     const el=document.createElement("button"); el.type="button"; el.className="pin t-"+b.term+(selPin===p.u?" sel":"")+(p.f?" flip":"");
-    const pos=()=>{ el.style.left=p.x+"%"; el.style.top=p.y+"%"; el.style.zIndex=String(Math.round(p.y*10)); };
+    const pos=()=>{ el.style.left=p.x+"%"; el.style.top=p.y+"%"; el.style.zIndex=String(p.z!=null?p.z:Math.round(p.y*10)); };
     pos(); el.style.setProperty("--s",p.s);
-    el.innerHTML=stickerSvg(b); el.setAttribute("aria-label",itemOf(b.id).name+". Arrow keys move it.");
+    const n=bCount(b,c); el.innerHTML=DECOR.svg(b.id,"stkart",b.rep?upLv(n):1,true); el.setAttribute("aria-label",itemOf(b.id).name+(b.rep?", level "+upLv(n):"")+". Arrow keys move it.");
     let sx=0, sy=0, moved=false, ox=0, oy=0;
     el.addEventListener("pointerdown",e=>{ el.setPointerCapture(e.pointerId); sx=e.clientX; sy=e.clientY; ox=p.x; oy=p.y; moved=false; el.classList.add("drag"); });
     el.addEventListener("pointermove",e=>{ if(!el.hasPointerCapture(e.pointerId)) return; const r=bd.getBoundingClientRect(), dx=e.clientX-sx, dy=e.clientY-sy;
-      if(Math.abs(dx)+Math.abs(dy)>4) moved=true;
+      if(Math.abs(dx)+Math.abs(dy)>4){ moved=true; p.auto=0; delete p.z; }
       p.x=Math.max(3,Math.min(97,ox+dx/r.width*100)); p.y=Math.max(10,Math.min(98,oy+dy/r.height*100)); pos(); });
     el.addEventListener("pointerup",()=>{ el.classList.remove("drag"); if(moved){ changed(); } else { selPin=p.u; } renderBoardTools(); bd.querySelectorAll(".pin").forEach(x=>x.classList.remove("sel")); if(selPin===p.u) el.classList.add("sel"); });
-    el.addEventListener("keydown",e=>{ const m={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key]; if(!m) return; e.preventDefault(); p.x=Math.max(3,Math.min(97,p.x+m[0])); p.y=Math.max(10,Math.min(98,p.y+m[1])); pos(); changed(); });
+    el.addEventListener("keydown",e=>{ const m={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key]; if(!m) return; e.preventDefault(); p.auto=0; delete p.z; p.x=Math.max(3,Math.min(97,p.x+m[0])); p.y=Math.max(10,Math.min(98,p.y+m[1])); pos(); changed(); });
     el.addEventListener("focus",()=>{ selPin=p.u; renderBoardTools(); bd.querySelectorAll(".pin").forEach(x=>x.classList.toggle("sel",x===el)); });
     bd.append(el);
   });
@@ -1007,9 +1029,9 @@ function renderBoard(){
   const avail=BADGES.filter(b=>bCount(b,c)>0);
   if(!avail.length){ const e=document.createElement("p"); e.className="muted"; e.style.fontSize="13px"; e.textContent="No decor yet. Finish a quest, solve 50 questions or hit 12 hours to earn your first sticker."; tray.append(e); }
   avail.forEach(b=>{ const left=copiesLeft(b.id,c), nm=itemOf(b.id).name;
-    const t=document.createElement("button"); t.type="button"; t.className="tri t-"+b.term; t.disabled=left<=0; t.innerHTML=stickerSvg(b);
-    t.title=nm+(left>0?" · tap to move it in ("+left+" left)":" · already in the house"); t.setAttribute("aria-label",t.title);
-    const k=document.createElement("span"); k.className="cnt"; k.textContent=left; t.append(k);
+    const n=bCount(b,c), t=document.createElement("button"); t.type="button"; t.className="tri t-"+b.term; t.disabled=left<=0; t.innerHTML=stickerSvg(b,n);
+    t.title=nm+(b.rep?" (Lv "+upLv(n)+")":"")+(left>0?" · tap to move it in":" · already in the house"); t.setAttribute("aria-label",t.title);
+    if(b.rep){ const k=document.createElement("span"); k.className="cnt"; k.textContent="Lv "+upLv(n); t.append(k); }
     t.addEventListener("click",()=>addToBoard(b.id)); tray.append(t); });
   renderBoardTools();
 }
@@ -1020,11 +1042,14 @@ function renderBoardTools(){
 }
 document.querySelectorAll("#boardTools [data-bt]").forEach(btn=>btn.addEventListener("click",()=>{
   const i=(S.board||[]).findIndex(x=>x.u===selPin); if(i<0) return; const p=S.board[i];
-  ({ f:()=>p.f=p.f?0:1, sm:()=>p.s=Math.max(.5,Math.round((p.s-.15)*100)/100), bg:()=>p.s=Math.min(2.2,Math.round((p.s+.15)*100)/100),
-     del:()=>{ S.board.splice(i,1); selPin=null; } })[btn.dataset.bt]();
+  ({ f:()=>{ p.f=p.f?0:1; p.auto=0; }, sm:()=>p.s=Math.max(.5,Math.round((p.s-.15)*100)/100), bg:()=>p.s=Math.min(2.2,Math.round((p.s+.15)*100)/100),
+     del:()=>{ S.board.splice(i,1); selPin=null; settle(); } })[btn.dataset.bt]();
   changed(); renderBoard();
 }));
 $("board").addEventListener("click",e=>{ if(e.target.id==="board"){ selPin=null; renderBoard(); } });
+$("dreamBtn").addEventListener("click",()=>{ dream=!dream; selPin=null; renderBoard(); if(!dream){ $("tray").parentElement.classList.remove("dreamoff"); } });
+$("autoBtn").addEventListener("click",()=>{ dream=false; $("tray").parentElement.classList.remove("dreamoff"); autoArrange(); selPin=null; changed(); renderBoard();
+  agBubble({sweet:"Sab apni jagah pe! Ab ghar sundar lag raha hai.",tough:"Sab set. Ab desk pe ja.",toxic:"Main ne ghar saja diya. Tu bhi apni padhai saja le."}[tone()],3500); });
 $("boardBg").addEventListener("change",e=>{ S.boardBg=e.target.value; changed(); renderBoard(); });
 $("boardClear").addEventListener("click",()=>{ const b=$("boardClear"); if(b.dataset.arm){ S.board=[]; selPin=null; delete b.dataset.arm; b.textContent="Empty the house"; changed(); renderBoard(); } else { b.dataset.arm="1"; b.textContent="Tap again to empty"; setTimeout(()=>{ delete b.dataset.arm; b.textContent="Empty the house"; },4000); } });
 

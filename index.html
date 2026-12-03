@@ -280,7 +280,7 @@
     </div>
     <div role="tabpanel" id="panM" aria-labelledby="tabM" hidden>
       <div class="row" style="justify-content:space-between;margin-bottom:10px">
-        <span class="muted" style="font-size:13px">Every sticker is decor. Move it in, drag it around, tap Agni to say hi.</span>
+        <span class="muted" style="font-size:13px">Every sticker is a piece of Agni's house. Basics first, then decor. Repeat stickers upgrade.</span>
         <label class="row" style="gap:6px;font-size:13px"><span class="muted">Walls</span>
           <select id="boardBg"><option value="lav">Lavender dream</option><option value="mint">Mint and lemon</option><option value="sky">Sky and candy</option><option value="peach">Peachy</option><option value="night">Starry night</option></select></label>
       </div>
@@ -289,6 +289,10 @@
         <div class="board" id="board"></div>
         <button type="button" class="agni" id="agni" aria-label="Agni. Tap to say hi."></button>
         <div class="agbub" id="agBub" hidden aria-live="polite"></div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:10px">
+        <button type="button" class="btn small" id="autoBtn">Auto-arrange</button>
+        <button type="button" class="btn small" id="dreamBtn" aria-pressed="false">See the dream house</button>
       </div>
       <p class="muted upg" id="upgHint"></p>
       <div class="boardtools" id="boardTools">
