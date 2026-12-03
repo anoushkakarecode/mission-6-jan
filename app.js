@@ -129,12 +129,15 @@ function holdWake(){ try{ navigator.wakeLock && navigator.wakeLock.request("scre
 function dropWake(){ try{ wake && wake.release(); }catch(e){} wake=null; }
 
 /* ---------- timer actions ---------- */
-function start(){ if(S.running) return; const n=Date.now(); S.running={start:n, blockStart:n, subj:S.curSubj}; S.breakUntil=0; changed(); holdWake(); ctx(); event("start"); render(); }
-function pause(silent){ const r=S.running; if(!r) return; const n=Date.now(); rollover(n); addMs(dk(), r.subj, n-r.start); S.running=null; changed(); dropWake(); if(!silent) event("pause"); render(); }
+// minutes of a timed segment that fell between 5 am and 12 pm (for the morning quest)
+function amPart(a,b){ const d=new Date(a); if(d.getHours()<DAY_CUTOFF_H) return 0; d.setHours(12,0,0,0); return Math.max(0, Math.min(b,+d)-a); }
+function addSeg(r,n){ const d=day(dk()); addMs(dk(), r.subj, n-r.start); d.amMs=(d.amMs||0)+amPart(r.start,n); }
+function start(){ if(S.running) return; const n=Date.now(); const d=day(dk()); if(!d.firstAt) d.firstAt=n; S.running={start:n, blockStart:n, subj:S.curSubj}; S.breakUntil=0; changed(); holdWake(); ctx(); event("start"); render(); }
+function pause(silent){ const r=S.running; if(!r) return; const n=Date.now(); rollover(n); addSeg(r,n); if(n-r.blockStart>=Math.min(45,S.pomo.focus)*60e3){ const d=day(dk()); d.blocks=(d.blocks||0)+1; } S.running=null; changed(); dropWake(); if(!silent) event("pause"); render(); }
 $("startBtn").addEventListener("click",()=> S.running ? pause() : start());
 $("subjSel").addEventListener("change",e=>{
   S.curSubj=e.target.value;
-  if(S.running){ const n=Date.now(); rollover(n); addMs(dk(), S.running.subj, n-S.running.start); S.running.start=n; S.running.subj=S.curSubj; }
+  if(S.running){ const n=Date.now(); rollover(n); addSeg(S.running,n); S.running.start=n; S.running.subj=S.curSubj; }
   changed(); render();
 });
 function logTime(dir){
@@ -173,7 +176,7 @@ function renderGoals(){
   d.goals.forEach((g,i)=>{
     const li=document.createElement("li"); if(g.done) li.className="done";
     const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=!!g.done; cb.id="goal"+i; cb.setAttribute("aria-label","Done: "+g.t);
-    cb.addEventListener("change",()=>{ g.done=cb.checked; changed(); renderGoals(); if(cb.checked && d.goals.every(x=>x.done)) say(tone()==="toxic"?"Saare targets done? Kaun ho tum aur humare student ko kahan le gaye?":"Saare targets done. Yahi toh chahiye tha!", tone()); });
+    cb.addEventListener("change",()=>{ g.done=cb.checked; changed(); renderGoals(); questSweep(true); renderQuests(); if(cb.checked && d.goals.every(x=>x.done)) say(tone()==="toxic"?"Saare targets done? Kaun ho tum aur humare student ko kahan le gaye?":"Saare targets done. Yahi toh chahiye tha!", tone()); });
     const sp=document.createElement("span"); sp.textContent=g.t;
     const x=document.createElement("button"); x.className="x"; x.textContent="×"; x.setAttribute("aria-label","Remove "+g.t);
     x.addEventListener("click",()=>{ d.goals.splice(i,1); changed(); renderGoals(); });
@@ -324,7 +327,7 @@ function renderMissions(){
       m.scores.push({k:dk(),v,at:Date.now()}); m.done+=1;
       mCheckWon(m,was);
       if(!(m.done>=m.n && !was)) mSay(prev===null?"first":v>prev?"up":v<prev?"down":"same",{s:mFmt(m,v),p:mFmt(m,prev||0)});
-      changed(); renderMissions(); });
+      changed(); renderMissions(); questSweep(); renderQuests(); });
     card.append(hd,pr,pace,ch,f); box.append(card);
   });
 }
@@ -344,6 +347,201 @@ function missionSummary(){
     return {t:m.t, done:m.done, n:m.n, max:m.max, due:fmtShort(m.due), left:I.left, need:I.need, won:I.won, over:I.over, onPace:m.done>=I.expect, expect:I.expect,
       scores:(m.scores||[]).map(s=>mFmt(m,s.v)), verdict:tr.verdict, last:tr.n?mFmt(m,tr.last):"", prev:tr.n>1?mFmt(m,tr.prev):"", best:tr.n?mFmt(m,tr.best):"", worst:tr.n?mFmt(m,tr.worst):"", mean:tr.n?mFmt(m,tr.mean):"",
       change:tr.n>1?r1(tr.change):0, pctScale:!!m.max, k:tr.k||0, trendText:mTrendText(m,tr)}; });
+}
+
+/* ---------- daily quests, XP and levels ---------- */
+const H = 3600e3;
+const hrOf = t => new Date(t).getHours();
+function seeded(str){ let h=1779033703; for(const c of str) h=Math.imul(h^c.charCodeAt(0),3432918353)|0; return ()=>{ h=Math.imul(h^(h>>>16),2246822507); h=Math.imul(h^(h>>>13),3266489909); h^=h>>>16; return (h>>>0)/4294967296; }; }
+function shuffled(arr,r){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(r()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+const amLive = d => (d.amMs||0) + (S.running ? amPart(S.running.start, Date.now()) : 0);
+const subjCount = () => Object.values(subjToday()).filter(ms=>ms>=20*60e3).length;
+const activeMissions = () => (S.missions||[]).filter(m=>m.done<m.n);
+// auto quests: progress is read from what the timer already knows. val() returns [have, need] or "missed"
+const QAUTO = {
+  am3:    {t:"3 hours before 12 pm",          g:"AM",  when:h=>h<9||h>=20,  val:(d)=>{ const v=amLive(d)/H; return v<3 && new Date().getHours()>=12 && wakeKey()===dk() ? "missed" : [v,3]; }, fmt:v=>r1(v)+"h"},
+  blocks4:{t:"4 focus blocks of 45+ min",     g:"×4",  val:(d)=>[d.blocks||0,4]},
+  blocks6:{t:"6 focus blocks of 45+ min",     g:"×6",  val:(d)=>[d.blocks||0,6]},
+  subj3:  {t:"20+ min on 3 different subjects", g:"3S", val:()=>[subjCount(),3]},
+  half:   {t:"6 hours done by 3 pm",          g:"6h",  when:h=>h<12||h>=20, val:(d)=>{ if(d.halfAt) return hrOf(d.halfAt)<15?[6,6]:"missed"; if(new Date().getHours()>=15 && wakeKey()===dk()) return "missed"; return [studied()/H,6]; }, fmt:v=>r1(v)+"h"},
+  early:  {t:"Press Start before 8 am",       g:"8am", when:h=>h<7||h>=20,  val:(d)=>{ if(d.firstAt) return hrOf(d.firstAt)<8&&hrOf(d.firstAt)>=4?[1,1]:"missed"; return new Date().getHours()>=8&&wakeKey()===dk()?"missed":[0,1]; }},
+  beat:   {t:"Beat yesterday's hours",        g:"↑",   ok:()=>studied(shiftDay(dk(),-1))>0, val:()=>[studied()/H, studied(shiftDay(dk(),-1))/H+1/60], fmt:v=>r1(v)+"h"},
+  score:  {t:"Log a mission score today",     g:"✎",   ok:()=>activeMissions().length>0, val:()=>[(S.missions||[]).reduce((s,m)=>s+(m.scores||[]).filter(x=>x.k===dk()).length,0),1]},
+  ten:    {t:"Hit 10 hours",                  g:"10h", val:()=>[studied()/H,10], fmt:v=>r1(v)+"h"},
+  targets:{t:"Tick every target on your list (3+)", g:"✓", val:(d)=>[Math.min(d.goals.filter(x=>x.done).length, Math.max(3,d.goals.length)), Math.max(3,d.goals.length)]}
+};
+const QCHECK = {
+  rev:   "Revise yesterday's notes for 20 min",
+  err:   "Write 5 mistakes in your error log",
+  pass:  "Read one passage or editorial, sum it up in 3 lines",
+  words: "Learn 10 new words",
+  teach: "Teach one concept out loud in 2 minutes",
+  page:  "Make a one-page summary of a chapter",
+  hard:  "Start the day with your hardest topic",
+  walk:  "10-minute walk, no phone",
+  water: "Drink 2 litres of water",
+  plan:  "Plan tomorrow in 5 lines before sleeping",
+  redo:  "Redo 5 questions you got wrong before",
+  formula:"Write your weakest formulas or rules from memory"
+};
+const QDARE = {
+  phone2:"Phone in another room until you've done 2 hours",
+  q25:   "25 questions in 30 minutes, timer on",
+  nopause:"2 hours straight without touching Pause",
+  section:"One full timed section, exam conditions",
+  social:"No social media until 12 hours are done",
+  teach5:"Explain today's hardest topic out loud, like a teacher",
+  wrong10:"Solve 10 questions you got wrong before",
+  sprint:"50 questions before lunch"
+};
+const XP = {core:40, over:20, auto:30, check:20, mine:25, dare:60, clear:50, flame:100, mission:75, score:5};
+const RANKS=["Spark","Ember","Kindle","Flicker","Blaze","Bonfire","Wildfire","Firestorm","Inferno","Phoenix","Solar Flare","Comet","Supernova","Starforge","Mission Ready"];
+const xpFor = L => 50*L*(L-1);              // level 2 at 100 XP, 5 at 1000, 10 at 4500
+function levelOf(xp){ let L=1; while(xp>=xpFor(L+1)) L++; return L; }
+const rankOf = L => RANKS[Math.min(L,RANKS.length)-1]+(L>RANKS.length?" "+(L-RANKS.length+1):"");
+function qGoal(){ return S.qGoal||50; }
+function questSet(k){
+  const d=day(k);
+  if(!d.qset){
+    const r=seeded("quests:"+k), h=new Date().getHours();
+    const autos=shuffled(Object.keys(QAUTO),r).filter(id=>{ const q=QAUTO[id]; return (!q.when||q.when(h)) && (!q.ok||q.ok()); });
+    const pick=[]; autos.forEach(id=>{ if(pick.length<3 && !(id.startsWith("blocks")&&pick.some(x=>x.startsWith("blocks")))) pick.push(id); });
+    d.qset={auto:pick, check:shuffled(Object.keys(QCHECK),r).slice(0,2), dare:shuffled(Object.keys(QDARE),r)[0]};
+    changed();
+  }
+  d.qc=d.qc||{}; d.qDone=d.qDone||{};
+  return d.qset;
+}
+// every quest for a day, with its live state
+function questList(k=dk()){
+  const d=day(k), set=questSet(k), out=[];
+  const st=(id,kind,t,g,xp,have,need,fmt,extra)=>{ const missed=have==="missed"; const v=missed?0:have; out.push(Object.assign({id,kind,t,g,xp,have:v,need,missed,done:!missed&&v>=need-1e-9,fmt:fmt||(x=>String(Math.floor(x)))},extra||{})); };
+  const qs=d.qs||0;
+  st("qs","core","Solve "+qGoal()+" questions","Q",XP.core,qs,qGoal(),null,{over:qs>=2*qGoal()});
+  (S.myQuests||[]).forEach(m=>st("my:"+m.id,"mine",m.t,"★",XP.mine, m.n?(d.qc["my:"+m.id]||0):(d.qc["my:"+m.id]?1:0), m.n||1, null, {counted:!!m.n, mid:m.id}));
+  set.auto.forEach(id=>{ const q=QAUTO[id]; if(!q) return; const v=q.val(d); st(id,"auto",q.t,q.g,XP.auto, v==="missed"?"missed":v[0], v==="missed"?1:v[1], q.fmt); });
+  set.check.forEach(id=>st(id,"check",QCHECK[id],"✓",XP.check,d.qc[id]?1:0,1));
+  st("dare:"+set.dare,"dare",QDARE[set.dare],"!",XP.dare,d.qc["dare:"+set.dare]?1:0,1,null,{hidden:!d.dareSeen});
+  return out;
+}
+function dayXp(k){
+  const d=S.days[k]; if(!d) return 0;
+  let xp=Math.floor(studied(k)/(6*60e3));                        // 10 XP per hour
+  xp+=Math.floor((d.qs||0)/5);                                  // 1 XP per 5 questions
+  if(d.qDone) xp+=Object.values(d.qDone).reduce((a,b)=>a+(+b||0),0);
+  if(d.clearAt) xp+=XP.clear;
+  if(studied(k)>=GOAL_MS) xp+=XP.flame;
+  return xp;
+}
+function totalXp(){
+  let xp=Object.keys(S.days).reduce((a,k)=>a+dayXp(k),0);
+  (S.missions||[]).forEach(m=>{ xp+=(m.scores||[]).length*XP.score; if(m.done>=m.n) xp+=XP.mission; });
+  return xp;
+}
+const QLINES = {
+  sweet:["Quest done: {q}. +{xp} XP. Ek aur stamp!","{q}: ho gaya! +{xp} XP. Aise hi chal.","Dekha? {q} complete. Mujhe pata tha. +{xp} XP."],
+  tough:["{q}: done. +{xp} XP. Agla quest.","Ek quest kam, {left} baaki. +{xp} XP. Ruk mat.","{q} complete. Theek. Ab baaki bhi. +{xp} XP."],
+  toxic:["{q} done?! +{xp} XP. Sharma ji ka beta abhi level 1 pe hai.","Wah, {q}. +{xp} XP. Ab baaki bhi kar, ya ek se hi khush?","+{xp} XP. Rishtedaar bolenge 'gamer ban gaya'. Bolne de."]
+};
+const CLEARLINES = {
+  sweet:"FULL CLEAR! Aaj ke saare quests done. +"+XP.clear+" bonus XP. Aaj tune khud ko proud kiya, seriously.",
+  tough:"Full clear. Saare quests. +"+XP.clear+" XP. Yahi standard hai ab. Kal bhi.",
+  toxic:"Full clear?! Saare quests?! Game bana diya padhai ko. Sharma ji ka beta resign kar raha hai. +"+XP.clear+" XP."
+};
+const LVLLINES = {
+  sweet:"LEVEL {L}: {rank}! Dekh kitna aage aa gaya. Agla level bhi tera hai.",
+  tough:"Level {L}: {rank}. Achha. Ab yeh level defend kar, roz.",
+  toxic:"Level {L}, {rank}?! Rishtedaaron ko bata do, ab hum level wale log hain."
+};
+let qJust=null, qLine=0;
+// note new completions, cheer once, give badges and level-ups
+function questSweep(quiet){
+  const k=dk(), d=day(k), list=questList(k);
+  let fresh=[];
+  list.forEach(q=>{
+    if(q.done && !(q.id in d.qDone)){ d.qDone[q.id]=q.xp; fresh.push(q); }
+    if(!q.done && (q.id in d.qDone) && q.kind!=="auto"){ delete d.qDone[q.id]; }   // un-ticked by hand
+    if(q.id==="qs" && q.over && !("qs:over" in d.qDone)){ d.qDone["qs:over"]=XP.over; fresh.push({t:"Double goal: "+(2*qGoal())+" questions",xp:XP.over,id:"qs:over"}); }
+    if(q.id==="qs" && !q.over && ("qs:over" in d.qDone)) delete d.qDone["qs:over"];
+  });
+  const core=list.filter(q=>q.kind!=="dare"), allDone=core.every(q=>q.done);
+  let cleared=false;
+  if(allDone && !d.clearAt){ d.clearAt=Date.now(); cleared=true; }
+  if(!allDone && d.clearAt && core.some(q=>q.kind!=="auto"&&!q.done)) delete d.clearAt;
+  if(fresh.length||cleared) changed();
+  const L=levelOf(totalXp()), lvlUp = S.lvlSeen && L>S.lvlSeen;
+  if(!S.lvlSeen || L>S.lvlSeen){ S.lvlSeen=L; changed(); }
+  if(quiet) return;
+  const t=tone();
+  if(cleared){ say(CLEARLINES[t]); confetti(); fanfare(); }
+  else if(lvlUp){ say(LVLLINES[t].replace("{L}",L).replace("{rank}",rankOf(L))); confetti(); fanfare(); const b=$("lvlBox"); b.classList.remove("up"); void b.offsetWidth; b.classList.add("up"); }
+  else if(fresh.length){ const q=fresh[fresh.length-1], arr=QLINES[t]; qLine=(qLine+1)%arr.length;
+    say(arr[qLine].replace("{q}",q.t).replace("{xp}",fresh.reduce((a,x)=>a+x.xp,0)).replace("{left}",core.filter(x=>!x.done).length)); chime(); }
+  if(fresh.length) qJust=fresh.map(q=>q.id);
+  const nb=checkBadges(); if(nb.length){ renderShelf(nb.map(b=>b.id)); if(!cleared&&!lvlUp){ say("Naya badge unlock: "+nb.map(b=>b.name).join(", ")+"! Trophy shelf check kar.","sweet"); } }
+}
+function renderQuests(){
+  const k=dk(), d=day(k), list=questList(k), ul=$("quests"); ul.textContent="";
+  list.forEach(q=>{
+    const li=document.createElement("li"); li.className="quest"+(q.done?" done":"")+(q.missed?" missed":"")+(q.kind==="dare"?" dare":"")+(q.over?" over":"")+(qJust&&qJust.includes(q.id)?" just":"");
+    const ic=document.createElement("span"); ic.className="qic"; ic.textContent=q.done&&q.kind!=="dare"?"✓":q.g;
+    const body=document.createElement("div");
+    const tt=document.createElement("div"); tt.className="qt";
+    const meta=document.createElement("div"); meta.className="qm";
+    const xp=document.createElement("span"); xp.className="xp"; xp.textContent="+"+q.xp+" XP"+(q.id==="qs"?" · double it for +"+XP.over:"");
+    const ctl=document.createElement("div"); ctl.className="qc";
+    if(q.kind==="dare" && q.hidden){
+      tt.textContent="Agni's dare of the day"; meta.append("Hidden until you're brave enough. 2× XP.", xp);
+      const b=document.createElement("button"); b.className="btn small"; b.type="button"; b.textContent="Reveal";
+      b.addEventListener("click",()=>{ d.dareSeen=true; changed(); renderQuests(); say({sweet:"Aaj ka dare: "+q.t+". Tujhse hoga, mujhe pata hai.", tough:"Dare: "+q.t+". Bahana nahi chalega.", toxic:"Dare: "+q.t+". Dekhte hain himmat hai ya sirf reveal karne ka shauk tha."}[tone()]); });
+      ctl.append(b);
+    } else {
+      tt.textContent=q.t;
+      const status = q.missed ? "Missed today" : q.kind==="auto" ? (q.done?"Done":"Tracked automatically: "+q.fmt(Math.min(q.have,q.need))+" / "+q.fmt(q.need)) : (q.kind==="core"||q.counted) ? q.have+" / "+q.need+(q.over?" · double!":"") : (q.done?"Done":"Tick when done");
+      meta.append(status, xp);
+      if(q.kind==="core"||q.counted){
+        const bar=document.createElement("div"); bar.className="qbar"; const i=document.createElement("i"); i.style.width=Math.min(100,q.have/q.need*100)+"%"; bar.append(i); body.append(tt,meta,bar);
+        const steps = q.kind==="core" ? [[-5,"−5"],[1,"+1"],[5,"+5"],[10,"+10"]] : [[-1,"−"],[1,"+1"]];
+        steps.forEach(([n,l])=>{ const b=document.createElement("button"); b.className="btn"; b.type="button"; b.textContent=l; b.setAttribute("aria-label",(n>0?"Add ":"Remove ")+Math.abs(n)+" for "+q.t);
+          b.addEventListener("click",()=>{ if(q.kind==="core") d.qs=Math.max(0,(d.qs||0)+n); else d.qc[q.id]=Math.max(0,(d.qc[q.id]||0)+n); changed(); questSweep(); renderQuests(); });
+          ctl.append(b); });
+      } else if(q.kind!=="auto"){
+        const b=document.createElement("button"); b.className="tick"; b.type="button"; b.textContent=q.done?"✓":""; b.setAttribute("aria-pressed",String(q.done)); b.setAttribute("aria-label",(q.done?"Untick ":"Tick ")+q.t);
+        b.addEventListener("click",()=>{ d.qc[q.id]=!d.qc[q.id]; changed(); questSweep(); renderQuests(); });
+        ctl.append(b);
+      }
+      if(q.kind==="mine"){ const x=document.createElement("button"); x.className="x"; x.type="button"; x.textContent="×"; x.title="Remove this daily quest"; x.setAttribute("aria-label","Remove daily quest "+q.t);
+        x.addEventListener("click",()=>{ S.myQuests=S.myQuests.filter(m=>m.id!==q.mid); changed(); renderQuests(); }); ctl.append(x); }
+    }
+    if(!body.childNodes.length) body.append(tt,meta);
+    li.append(ic,body,ctl); ul.append(li);
+  });
+  if(d.clearAt){ const c=document.createElement("li"); c.className="qclear"; c.textContent="Full clear · every quest done today · +"+XP.clear+" XP"; ul.append(c); }
+  qJust=null;
+  const core=list.filter(q=>q.kind!=="dare");
+  $("qCount").textContent=core.filter(q=>q.done).length+"/"+core.length+(list.find(q=>q.kind==="dare"&&q.done)?" + dare":"");
+  $("qCount").className="chip"+(d.clearAt?" good":"");
+  renderLevel();
+}
+function renderLevel(){
+  const xp=totalXp(), L=levelOf(xp), lo=xpFor(L), hi=xpFor(L+1);
+  $("lvlNum").textContent=L; $("lvlRank").textContent=rankOf(L);
+  $("lvlXp").textContent=xp+" / "+hi+" XP";
+  $("lvlFill").style.width=Math.min(100,(xp-lo)/(hi-lo)*100)+"%";
+  $("lvlToday").textContent="+"+dayXp(dk())+" XP today · "+(hi-xp)+" to "+rankOf(L+1);
+}
+$("myqForm").addEventListener("submit",e=>{
+  e.preventDefault(); const t=$("myqT").value.trim(); if(!t) return;
+  const n=Math.round(+$("myqN").value||0);
+  S.myQuests=S.myQuests||[]; S.myQuests.push({id:Date.now().toString(36), t, n:n>1?Math.min(999,n):0});
+  $("myqT").value=""; $("myqN").value=""; changed(); renderQuests();
+  say({sweet:"Naya daily quest: \""+t+"\". Roz dikhega, roz XP milega.", tough:"\""+t+"\" ab roz ka kaam hai. Skip nahi.", toxic:"\""+t+"\" add ho gaya. Ab roz dekhenge kitni baar skip hota hai."}[tone()]);
+});
+$("qGoalIn").addEventListener("change",e=>{ S.qGoal=Math.max(5,Math.min(1000,Math.round(+e.target.value||50))); e.target.value=S.qGoal; changed(); questSweep(true); renderQuests(); });
+function questSummary(){
+  const list=questList(), d=day(dk()), xp=totalXp(), L=levelOf(xp);
+  return {list:list.map(q=>({t:q.kind==="dare"&&q.hidden?"(hidden dare)":q.t, kind:q.kind, done:q.done, missed:q.missed, have:q.have, need:q.need})),
+    qs:d.qs||0, qGoal:qGoal(), lvl:L, rank:rankOf(L), next:rankOf(L+1), xp, toNext:xpFor(L+1)-xp, today:dayXp(dk()), clear:!!d.clearAt};
 }
 
 /* ---------- subjects ---------- */
@@ -454,7 +652,24 @@ const BADGES=[
   {id:"h250",  g:"250h", tier:"gold",   name:"Iron Mind",       how:"250 hours in total", hours:250},
   {id:"s21",   g:"21",   tier:"gold",   name:"Habit Forged",    how:"21 flame days in a row", streak:21},
   {id:"s30",   g:"30",   tier:"legend", name:"Unstoppable",     how:"30 flame days in a row", streak:30},
-  {id:"h400",  g:"400h", tier:"legend", name:"Exam Ready",      how:"400 hours in total", hours:400}
+  {id:"h400",  g:"400h", tier:"legend", name:"Exam Ready",      how:"400 hours in total", hours:400},
+  {id:"q100",  g:"100Q", tier:"bronze", name:"Question Hunter", how:"Solve 100 questions in total"},
+  {id:"fc1",   g:"FC",   tier:"bronze", name:"Full Clear",      how:"Finish every daily quest in one day"},
+  {id:"dare1", g:"!",    tier:"bronze", name:"Daredevil",       how:"Complete Agni's dare"},
+  {id:"half",  g:"3pm",  tier:"bronze", name:"Halfway Hero",    how:"6 hours done by 3 pm"},
+  {id:"m1",    g:"M",    tier:"bronze", name:"Mission Accomplished", how:"Finish a mission before its deadline"},
+  {id:"q500",  g:"500Q", tier:"silver", name:"Problem Slayer",  how:"Solve 500 questions in total"},
+  {id:"qday",  g:"C",    tier:"silver", name:"Century Day",     how:"100 questions in a single day"},
+  {id:"fc5",   g:"FC5",  tier:"silver", name:"Quest Master",    how:"5 full-clear days"},
+  {id:"rise",  g:"↗",    tier:"silver", name:"On the Rise",     how:"Raise a mission score 3 times in a row"},
+  {id:"dawn",  g:"7am",  tier:"silver", name:"Sunrise Scholar", how:"Press Start before 7 am"},
+  {id:"lv5",   g:"L5",   tier:"silver", name:"Blaze",           how:"Reach level 5"},
+  {id:"q1000", g:"1kQ",  tier:"gold",   name:"Thousand Strikes", how:"Solve 1,000 questions in total"},
+  {id:"dare7", g:"7!",   tier:"gold",   name:"Agni's Favourite", how:"Complete 7 dares"},
+  {id:"m3",    g:"M3",   tier:"gold",   name:"Serial Finisher", how:"Finish 3 missions on time"},
+  {id:"fc15",  g:"FC15", tier:"gold",   name:"Quest Legend",    how:"15 full-clear days"},
+  {id:"q2500", g:"2.5k", tier:"legend", name:"Question Machine", how:"Solve 2,500 questions in total"},
+  {id:"lv10",  g:"L10",  tier:"legend", name:"Phoenix",         how:"Reach level 10"}
 ];
 function badgeCtx(){
   const tk=dk(), keys=dayList().filter(k=>k<=tk && k!==S.examDate);
@@ -471,13 +686,23 @@ function badgeCtx(){
     } else if(k<tk) run=0;
     if(k<tk || f) prev=f;
   });
-  return {full, totalH:total/3600e3, bestDayH:best/3600e3, bestStreak, run, comeback, checklist, early, sunday};
+  let qT=0,qBest=0,clears=0,dares=0,half=false,dawn=false;
+  Object.keys(S.days).forEach(k=>{ const d=S.days[k]; qT+=d.qs||0; qBest=Math.max(qBest,d.qs||0); if(d.clearAt) clears++;
+    if(d.qDone) dares+=Object.keys(d.qDone).filter(x=>x.startsWith("dare:")).length;
+    if(d.halfAt && hrOf(d.halfAt)<15 && hrOf(d.halfAt)>=DAY_CUTOFF_H) half=true;
+    if(d.firstAt && hrOf(d.firstAt)<7 && hrOf(d.firstAt)>=4) dawn=true; });
+  let onTime=0, rise=false;
+  (S.missions||[]).forEach(m=>{ if(m.done>=m.n && m.wonAt && m.wonAt<=m.due) onTime++; const v=(m.scores||[]).map(x=>x.v); for(let i=3;i<v.length;i++) if(v[i]>v[i-1]&&v[i-1]>v[i-2]&&v[i-2]>v[i-3]) rise=true; });
+  const lvl=levelOf(totalXp());
+  return {full, totalH:total/3600e3, bestDayH:best/3600e3, bestStreak, run, comeback, checklist, early, sunday, qT, qBest, clears, dares, half, dawn, onTime, rise, lvl};
 }
 function earned(b,c){
   if(b.streak) return c.bestStreak>=b.streak;
   if(b.full) return c.full>=b.full;
   if(b.hours) return c.totalH>=b.hours;
-  return {first:c.full>=1, back:c.comeback, list:c.checklist, x14:c.bestDayH>=14, early:c.early, sun:c.sunday}[b.id];
+  return {first:c.full>=1, back:c.comeback, list:c.checklist, x14:c.bestDayH>=14, early:c.early, sun:c.sunday,
+    q100:c.qT>=100, q500:c.qT>=500, q1000:c.qT>=1000, q2500:c.qT>=2500, qday:c.qBest>=100, fc1:c.clears>=1, fc5:c.clears>=5, fc15:c.clears>=15,
+    dare1:c.dares>=1, dare7:c.dares>=7, half:c.half, dawn:c.dawn, m1:c.onTime>=1, m3:c.onTime>=3, rise:c.rise, lv5:c.lvl>=5, lv10:c.lvl>=10}[b.id];
 }
 function checkBadges(){
   S.badges=S.badges||{};
@@ -660,6 +885,8 @@ function tick(){
   if(!S.running && S.breakUntil && n>=S.breakUntil){ S.breakUntil=0; changed(); chime(); event("back"); }
   if(studied()>=GOAL_MS && !(S.days[dk()]&&S.days[dk()].celebrated)) celebrate();
   if(calTick%60===59) badgeSweep();
+  if(studied()>=6*H){ const d=day(dk()); if(!d.halfAt){ d.halfAt=n; changed(); } }
+  if(calTick%20===10){ questSweep(); renderQuests(); }
   if(n-lastSay>4*60e3) say(pick(tone()));
   render();
   if(++calTick%20===0){ renderBars(); renderTop(); }
@@ -680,7 +907,11 @@ const TONE_DESC = {
 function context(){
   const k=dk(), d=day(k), o=subjToday();
   const subj=Object.keys(o).filter(x=>o[x]>0).map(x=>x+" "+hm(o[x])).join(", ")||"nothing yet";
-  return "Live stats right now: studied today "+hm(studied())+" of 12h ("+$("pace").textContent+"). Timer is "+(S.running?"running on "+S.running.subj:"paused")+". Days left to the exam: "+$("daysLeft").textContent+". Exam date: "+fmtDate(S.examDate)+". Today's subjects: "+subj+". Targets done: "+d.goals.filter(g=>g.done).length+"/"+d.goals.length+(d.goals.length?" ("+d.goals.map(g=>(g.done?"[x] ":"[ ] ")+g.t).join("; ")+")":"")+". Full-12h-day streak: "+$("stStreak").textContent+". Local time: "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+"."+missionContext();
+  return "Live stats right now: studied today "+hm(studied())+" of 12h ("+$("pace").textContent+"). Timer is "+(S.running?"running on "+S.running.subj:"paused")+". Days left to the exam: "+$("daysLeft").textContent+". Exam date: "+fmtDate(S.examDate)+". Today's subjects: "+subj+". Targets done: "+d.goals.filter(g=>g.done).length+"/"+d.goals.length+(d.goals.length?" ("+d.goals.map(g=>(g.done?"[x] ":"[ ] ")+g.t).join("; ")+")":"")+". Full-12h-day streak: "+$("stStreak").textContent+". Local time: "+new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+"."+questContext()+missionContext();
+}
+function questContext(){
+  const q=questSummary(), earnedB=BADGES.filter(b=>S.badges&&S.badges[b.id]).map(b=>b.name);
+  return "\nGame layer: level "+q.lvl+" ("+q.rank+"), "+q.xp+" XP, "+q.toNext+" XP to "+q.next+", +"+q.today+" XP today. Questions solved today: "+q.qs+"/"+q.qGoal+". Today's quests"+(q.clear?" (FULL CLEAR done)":"")+": "+q.list.map(x=>(x.done?"[x] ":x.missed?"[missed] ":"[ ] ")+x.t+(x.need>1&&!x.missed?" ("+Math.floor(x.have*10)/10+"/"+Math.floor(x.need*10)/10+")":"")).join("; ")+". Badges earned: "+(earnedB.join(", ")||"none yet")+" ("+earnedB.length+"/"+BADGES.length+"). If they ask what to do next, point at the closest unfinished quest.";
 }
 function missionContext(){
   const ms=missionSummary(); if(!ms.length) return " Missions: none yet.";
@@ -705,7 +936,7 @@ $("keyForm").addEventListener("submit",e=>{ e.preventDefault(); const k=$("keyIn
 $("keyClear").addEventListener("click",()=>{ apiKey=""; try{ localStorage.removeItem(LSKEY); }catch(e){} $("keyMsg").textContent="Key removed. Back to the offline brain."; renderBrain(); });
 function brainStats(){
   const d=day(dk()), left=Math.max(0,GOAL_MS-studied());
-  return {studiedMs:studied(), paceOk:studied()-expected()>=-30*60e3, h:hm(studied()), left:hm(left), leftMs:left, pace:$("pace").textContent, days:$("daysLeft").textContent, g:d.goals.filter(x=>x.done).length, gt:d.goals.length, subj:S.curSubj, subjects:S.subjects.slice(), focus:S.pomo.focus, brk:S.pomo.brk, missions:missionSummary()};
+  return {studiedMs:studied(), paceOk:studied()-expected()>=-30*60e3, h:hm(studied()), left:hm(left), leftMs:left, pace:$("pace").textContent, days:$("daysLeft").textContent, g:d.goals.filter(x=>x.done).length, gt:d.goals.length, subj:S.curSubj, subjects:S.subjects.slice(), focus:S.pomo.focus, brk:S.pomo.brk, missions:missionSummary(), quest:questSummary()};
 }
 const GAPI="https://generativelanguage.googleapis.com/v1beta/";
 async function gfetch(url, opts){
@@ -781,10 +1012,12 @@ document.querySelectorAll("[data-q]").forEach(b=>b.addEventListener("click",()=>
 $("clearChat").addEventListener("click",()=>{ chat=[]; saveChat(); renderChat(); });
 
 /* ---------- boot ---------- */
-function renderAll(){ syncPomoInputs(); $("examIn").value=S.examDate; renderTones(); renderSubjects(); renderGoals(); renderMissions(); renderBars(); renderTop(); renderCal(); renderShelf(); render(); setMood(tone()); }
+function renderAll(){ syncPomoInputs(); $("examIn").value=S.examDate; renderTones(); renderSubjects(); renderGoals(); renderQuests(); renderMissions(); renderBars(); renderTop(); renderCal(); renderShelf(); render(); setMood(tone()); }
 rollover(Date.now());
 // past flame days (and badges) from before this feature: mark them quietly, no party for old days
 Object.keys(S.days).forEach(k=>{ if(k<dk() && isFull(k) && !S.days[k].celebrated){ S.days[k].celebrated=true; S.days[k].sticker=S.days[k].sticker||STICKERS[Math.floor(Math.random()*STICKERS.length)]; } });
+$("qGoalIn").value=qGoal();
+questSweep(true);
 checkBadges();
 renderAll(); renderChat();
 say(pick(tone()));

@@ -279,6 +279,10 @@
       }
     },
     {
+      id: "quests", pri: 39, quests: true,
+      re: /(quest|badge|xp|level|dare|challenge|kitne question|questions? (solve|kiye|done)|trophy|reward|kya karun ab|what next|next task)/
+    },
+    {
       id: "missions", pri: 38, missions: true,
       re: /(mission|deadline|score|marks|analy[sz]|improv|growing|grow kar|trend|badh raha|badh rahi|gir raha|passage|sectional|accuracy|mica|rc|kaisa ja raha|kitna improve|better ho raha)/
     },
@@ -612,6 +616,40 @@
   }
 
 
+
+  /* ---------- quests, XP and level ---------- */
+  function questReply(tone, st) {
+    const q = st.quest; if (!q) return fill("Quests ka data nahi mila. Page refresh kar le.", st);
+    const open = q.list.filter(x => !x.done && !x.missed && x.kind !== "dare");
+    const dare = q.list.find(x => x.kind === "dare");
+    const near = open.slice().sort((a, b) => (b.have / b.need) - (a.have / a.need))[0];
+    const done = q.list.filter(x => x.done && x.kind !== "dare").length, total = q.list.filter(x => x.kind !== "dare").length;
+    const out = [];
+    out.push(T(tone, {
+      sweet: "Level " + q.lvl + ", " + q.rank + ". " + q.xp + " XP, aur " + q.next + " bas " + q.toNext + " XP door. Aaj +" + q.today + " XP kamaye.",
+      tough: "Level " + q.lvl + " (" + q.rank + "). " + q.toNext + " XP aur chahiye " + q.next + " ke liye. Aaj ka haul: +" + q.today + " XP.",
+      toxic: "Level " + q.lvl + ", '" + q.rank + "'. Naam toh bada hai. " + q.toNext + " XP baaki hai " + q.next + " tak. Aaj sirf +" + q.today + "? Chal dekhte hain."
+    }));
+    out.push("Quests: " + done + "/" + total + " done" + (q.clear ? ", full clear ho chuka!" : ".") + " Questions: " + q.qs + "/" + q.qGoal + ".");
+    if (near) {
+      const left = near.need > 1 ? " (" + Math.floor(near.have * 10) / 10 + "/" + Math.floor(near.need * 10) / 10 + ")" : "";
+      const close = near.have / near.need >= 0.5;
+      out.push(close ? T(tone, {
+        sweet: "Sabse paas wala: \"" + near.t + "\"" + left + ". Pehle woh nipta de, XP aur khushi dono milegi.",
+        tough: "Agla target: \"" + near.t + "\"" + left + ". Aadha ho chuka hai. Abhi khatam kar.",
+        toxic: "\"" + near.t + "\"" + left + " wait kar raha hai. Itna paas hai ki chhodna bhi sharam ki baat hogi."
+      }) : T(tone, {
+        sweet: "Agla quest pakad: \"" + near.t + "\"" + left + ". Chhota shuru kar, momentum khud aa jayega. Baaki " + open.length + " quests bhi wahin hain.",
+        tough: open.length + " quests pending. Shuru kar \"" + near.t + "\"" + left + " se. Abhi.",
+        toxic: open.length + " quests pending aur yahan chat chal rahi hai. \"" + near.t + "\"" + left + " se shuru kar, XP khud nahi aayega."
+      }));
+    } else if (!q.clear) out.push("Jo baaki hain woh aaj ke liye miss ho gaye. Kal jaldi shuru karna.");
+    if (dare && !dare.done) out.push(dare.t.indexOf("hidden") >= 0
+      ? T(tone, { sweet: "Aur haan, Agni's dare abhi tak reveal nahi kiya. 2× XP hai, ek baar dekh toh.", tough: "Dare reveal nahi kiya? 2× XP chhod raha hai. Khol.", toxic: "Dare reveal karne se bhi darr lagta hai? 2× XP hai. Himmat dikha." })
+      : T(tone, { sweet: "Dare bhi pending hai: \"" + dare.t + "\". 2× XP!", tough: "Dare: \"" + dare.t + "\". Pending. 2× XP.", toxic: "Dare \"" + dare.t + "\" abhi tak pending. Dare tha, suggestion nahi." }));
+    return fill(out.join(" "), st);
+  }
+
   /* ---------- missions: reads the real scores and judges the trend ---------- */
   const STOP = new Set(["practice","practise","complete","finish","solve","with","from","karna","karne","questions","question","the","and","mock","test","tests","chapter"]);
   function mentioned(st, t) {
@@ -681,6 +719,7 @@
       if (t.plan) return planReply(tone, st, "");
       if (t.progress) return progressReply(tone, st);
       if (t.missions) return missionReply(tone, st, "");
+      if (t.quests) return questReply(tone, st);
       const pool = (t.more && t.more[tone]) ? t.more[tone].concat(t.body[tone]) : (t.body ? t.body[tone] : t.all);
       return fill(draw(t.id + ":more:" + tone, pool), st);
     }
@@ -757,6 +796,7 @@
       if (topic.plan) return planReply(tone, st, t);
       if (topic.progress) return progressReply(tone, st);
       if (topic.missions) return missionReply(tone, st, t);
+      if (topic.quests) return questReply(tone, st);
 
       let body = draw(topic.id + ":" + tone, topic.body[tone] || topic.body.sweet);
       // if a second topic was mentioned too, add one line about it
