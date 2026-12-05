@@ -78,18 +78,7 @@
               <button class="btn small" type="button" id="logSub">Remove</button>
               <span class="muted" id="logMsg" aria-live="polite"></span>
             </form>
-            <div class="stillbar" id="stillBar" hidden role="status">
-              <span id="stillTxt">Still studying?</span>
-              <button class="btn small" type="button" id="stillYes">Yes, still going</button>
-              <button class="btn small" type="button" id="stillNo">No, I stopped earlier</button>
-            </div>
-            <form class="row" id="fixForm" style="font-size:13px;padding-top:10px;border-top:1px solid var(--line)">
-              <span class="label">Forgot to stop the timer?</span>
-              <label class="row" style="gap:6px">I stopped at <input type="time" id="fixAt" aria-label="Time you stopped studying"></label>
-              <button class="btn small" type="submit">Fix it</button>
-              <span class="muted" id="fixMsg" aria-live="polite"></span>
-            </form>
-            <p class="muted" style="font-size:12.5px;margin:6px 0 0">Wrong hours on an earlier day? Tap that day in the calendar below to fix it.</p>
+<p class="muted" style="font-size:12.5px;margin:6px 0 0">Forgot to stop the timer? Tap the day (today too) in the calendar below and set the real hours.</p>
           </div>
         </div>
       </section>
@@ -262,6 +251,23 @@
       <button class="btn small" id="exportBtn">Export backup</button>
       <label class="btn small" for="importIn" style="cursor:pointer">Import backup</label>
       <input type="file" id="importIn" accept="application/json,.json" hidden>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="jH" id="journalSec">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <h2 id="jH">Agni's diary</h2>
+      <span class="muted" style="font-size:12.5px">Locked with your password · encrypted in this browser · never sent anywhere</span>
+    </div>
+    <div class="jbook" id="jBook">
+      <div class="jpages" id="jPages"></div>
+      <div class="jcover" id="jCover">
+        <div class="jclasp" aria-hidden="true"></div>
+        <svg class="jagni" viewBox="-36 -74 72 80" aria-hidden="true"><path d="M0-66C6-54 22-46 22-27A22 20 0 0 1-22-27C-22-38-15-44-10-51C-9-43-6-39-2-37C-5-48-3-58 0-66Z" fill="#ff7a45" stroke="#c2410c" stroke-width="1.6"/><path d="M0-48C5-40 15-35 15-24A15 13 0 0 1-15-24C-15-32-6-37 0-48Z" fill="#ffb347"/><path d="M0-30C3-26 9-24 9-18A9 7 0 0 1-9-18C-9-23-3-26 0-30Z" fill="#fff3b0"/><path d="M-9-30q3 2 6 0M3-30q3 2 6 0" stroke="#3b2440" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M-3.5-24.5Q0-21 3.5-24.5" stroke="#3b2440" stroke-width="1.4" fill="none" stroke-linecap="round"/><text x="-34" y="-58" font-size="9" fill="#A9A6CF">z</text></svg>
+        <div class="jtitle">Agni's diary</div>
+        <div class="jsub">shh, secrets inside</div>
+        <form class="jform" id="jCoverForm"></form>
+      </div>
     </div>
   </section>
 

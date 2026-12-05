@@ -135,8 +135,8 @@ function addSeg(r,n){ const d=day(dk()); addMs(dk(), r.subj, n-r.start); d.amMs=
 // a focus block = 45 min (or your Pomodoro length if shorter); a long unbroken run counts as several
 const blockMs = () => Math.min(45,S.pomo.focus)*60e3;
 const liveBlocks = d => (d.blocks||0) + (S.running ? Math.floor((Date.now()-S.running.blockStart)/blockMs()) : 0);
-function start(){ if(S.running) return; const n=Date.now(); const d=day(dk()); if(!d.firstAt) d.firstAt=n; S.running={start:n, blockStart:n, sess:n, checkAt:n, subj:S.curSubj}; S.breakUntil=0; changed(); holdWake(); ctx(); event("start"); render(); }
-function pause(silent){ const r=S.running; if(!r) return; const n=Date.now(); rollover(n); addSeg(r,n); const bl=Math.floor((n-r.blockStart)/blockMs()); if(bl>0){ const d=day(dk()); d.blocks=(d.blocks||0)+bl; } S.lastSess={from:r.sess||r.blockStart, to:n, k:dk()}; S.running=null; changed(); dropWake(); if(!silent) event("pause"); render(); }
+function start(){ if(S.running) return; const n=Date.now(); const d=day(dk()); if(!d.firstAt) d.firstAt=n; S.running={start:n, blockStart:n, subj:S.curSubj}; S.breakUntil=0; changed(); holdWake(); ctx(); event("start"); render(); }
+function pause(silent){ const r=S.running; if(!r) return; const n=Date.now(); rollover(n); addSeg(r,n); const bl=Math.floor((n-r.blockStart)/blockMs()); if(bl>0){ const d=day(dk()); d.blocks=(d.blocks||0)+bl; } S.running=null; changed(); dropWake(); if(!silent) event("pause"); render(); }
 $("startBtn").addEventListener("click",()=> S.running ? pause() : start());
 $("subjSel").addEventListener("change",e=>{
   S.curSubj=e.target.value;
@@ -157,52 +157,6 @@ function afterCut(){
   if(d.halfAt && studied()<6*3600e3) delete d.halfAt;
   if(studied()<GOAL_MS){ delete d.celebrated; delete d.doneAt; }
 }
-const clockOf = t => new Date(t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
-/* "Forgot to stop the timer?" : say when you really stopped, the rest is thrown away */
-function fixStop(t){
-  const n=Date.now(), msg=$("fixMsg"), r=S.running; let cut=0;
-  if(t>n-60e3){ msg.textContent="Pick a time earlier than now."; return; }
-  if(r){
-    const from=r.sess||r.blockStart;
-    if(t<from){ msg.textContent="This session started at "+clockOf(from)+". Pick a time after that."; return; }
-    rollover(n);
-    if(t>=r.start){ addSeg(r,t); cut=n-t; }
-    else cut=(n-r.start)+removeMs(r.start-t);
-    const bl=Math.floor((t-r.blockStart)/blockMs()); if(bl>0){ const d=day(dk()); d.blocks=(d.blocks||0)+bl; }
-    S.lastSess={from, to:t, k:dk()}; S.running=null; dropWake();
-  } else {
-    const L=S.lastSess;
-    if(!L || L.k!==dk()){ msg.textContent="No session from today to fix. Use Remove above instead."; return; }
-    if(t<L.from || t>=L.to){ msg.textContent="Your last session ran "+clockOf(L.from)+" to "+clockOf(L.to)+". Pick a time inside it."; return; }
-    const bm=blockMs(), lost=Math.floor((L.to-L.from)/bm)-Math.floor((t-L.from)/bm);
-    cut=removeMs(L.to-t); L.to=t;
-    const d=day(dk()); d.blocks=Math.max(0,(d.blocks||0)-lost);
-  }
-  afterCut(); changed();
-  $("stillBar").hidden=true;
-  render(); renderBars(); renderTop(); renderCal(); questSweep(true); renderQuests();
-  msg.textContent="Removed "+hm(cut)+". Today is now "+hm(studied())+".";
-  say({sweet:"Theek kiya jo sach likha. "+hm(cut)+" hata diye. Imaandaar ghante hi asli ghante hain. Chal, wapas shuru karein?",
-       tough:hm(cut)+" hata diye. Honest count, honest result. Ab jo bacha hai, woh asli padhai se bhar.",
-       toxic:"Timer akela padh raha tha? "+hm(cut)+" hata diye. Kam se kam imaandari toh hai. Ab khud bhi padh le."}[tone()]);
-}
-function hhmm(t){ const d=new Date(t); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
-$("fixForm").addEventListener("submit",e=>{
-  e.preventDefault(); const v=$("fixAt").value; if(!v){ $("fixMsg").textContent="Enter the time you stopped."; return; }
-  const [h,m]=v.split(":").map(Number), t=new Date(); t.setHours(h,m,0,0);
-  if(+t>Date.now()) t.setDate(t.getDate()-1);   // a time "later than now" means last night
-  fixStop(+t);
-});
-$("fixAt").addEventListener("input",()=>{ $("fixMsg").textContent=""; });
-$("stillYes").addEventListener("click",()=>{ if(S.running){ S.running.checkAt=Date.now(); changed(); } $("stillBar").hidden=true; say({sweet:"Wah! Lage raho. Paani pi lena beech mein.",tough:"Good. Lage raho.",toxic:"Sach mein? Theek hai, maan liya. Lage raho."}[tone()]); });
-$("stillNo").addEventListener("click",()=>{ const r=S.running; $("fixAt").value=hhmm(r?(r.checkAt||r.sess||r.blockStart)+30*60e3:Date.now()); $("fixAt").focus(); $("fixMsg").textContent="Set roughly when you stopped, then press Fix it."; $("stillBar").hidden=true; if(r){ r.checkAt=Date.now(); changed(); } });
-function stillCheck(n){
-  const r=S.running, bar=$("stillBar");
-  if(!r){ bar.hidden=true; return; }
-  const since=n-(r.checkAt||r.sess||r.blockStart);
-  if(since>2.5*3600e3 && bar.hidden){ $("stillTxt").textContent="The timer has been running for "+hm(since)+" without a pause. Still studying?"; bar.hidden=false; chime(); }
-}
-
 function logTime(dir){
   const h=Math.max(0,Math.round(+$("logH").value||0)), m=Math.max(0,Math.round(+$("logM").value||0));
   const ms=(h*60+m)*60e3;
@@ -697,7 +651,8 @@ function showDay(k){
   else box.append("Missed. It happens. The next flame matters more.");
   const subs=Object.entries(d.subj||{}).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).map(x=>x[0]+" "+hm(x[1]));
   if(subs.length){ const s=document.createElement("div"); s.className="muted"; s.style.fontSize="12px"; s.style.marginTop="4px"; s.textContent=subs.join(" · "); box.append(s); }
-  if(k<tk) box.append(dayEditor(k,ms));
+  if(k<tk || (k===tk && !S.running)) box.append(dayEditor(k,ms));
+  else if(k===tk) { const n=document.createElement("div"); n.className="muted"; n.style.cssText="font-size:12.5px;margin-top:8px"; n.textContent="Pause the timer to fix today's hours."; box.append(n); }
 }
 /* fix a past day's hours (forgot the timer running, or studied without it) */
 function dayEditor(k,ms){
@@ -1265,7 +1220,6 @@ function tick(){
   if(!S.running && S.breakUntil && n>=S.breakUntil){ S.breakUntil=0; changed(); chime(); event("back"); }
   if(studied()>=GOAL_MS && !(S.days[dk()]&&S.days[dk()].celebrated)) celebrate();
   if(calTick%60===59) badgeSweep();
-  stillCheck(n);
   if(studied()>=6*H){ const d=day(dk()); if(!d.halfAt){ d.halfAt=n; changed(); } }
   if(calTick%20===10){ questSweep(); renderQuests(); }
   if(n-lastSay>4*60e3) say(pick(tone()));
@@ -1379,18 +1333,180 @@ async function send(text){
 
 /* --- backup: progress lives in this browser, so let people export/import it --- */
 $("exportBtn").addEventListener("click",()=>{
-  const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+  const out=Object.assign({},S); const jv=localStorage.getItem("mission6jan.journal"); if(jv) out.journalVault=JSON.parse(jv);   // diary stays encrypted in the backup
+  const blob=new Blob([JSON.stringify(out,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="mission-6-jan-backup-"+dk()+".json"; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 });
 $("importIn").addEventListener("change",e=>{
   const f=e.target.files&&e.target.files[0]; if(!f) return;
-  f.text().then(t=>{ const data=JSON.parse(t); if(!data||typeof data!=="object"||!data.days) throw new Error("bad"); S=Object.assign(defaults(), data); changed(); rollover(Date.now()); renderAll(); setSync("Backup restored"); })
+  f.text().then(t=>{ const data=JSON.parse(t); if(!data||typeof data!=="object"||!data.days) throw new Error("bad"); if(data.journalVault){ localStorage.setItem("mission6jan.journal",JSON.stringify(data.journalVault)); delete data.journalVault; jClose(); renderJCover(); } S=Object.assign(defaults(), data); changed(); rollover(Date.now()); renderAll(); setSync("Backup restored"); })
    .catch(()=>setSync("That file isn't a Mission 6 Jan backup"));
   e.target.value="";
 });
 $("chatForm").addEventListener("submit",e=>{ e.preventDefault(); const v=$("chatIn").value; $("chatIn").value=""; send(v); });
 document.querySelectorAll("[data-q]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.q)));
 $("clearChat").addEventListener("click",()=>{ chat=[]; saveChat(); renderChat(); });
+
+/* ---------- Agni's diary: password-locked, encrypted in this browser ----------
+   AES-GCM with a key made from your password (PBKDF2, 250k rounds). The password is never stored,
+   so a forgotten password means the entries can't be opened. Nothing here is ever sent anywhere. */
+const JKEY="mission6jan.journal";
+const MOODS=[
+  {k:"proud",n:"Proud",v:5},{k:"motivated",n:"Motivated",v:4.5},{k:"happy",n:"Happy",v:4},{k:"calm",n:"Calm",v:3.5},
+  {k:"tired",n:"Tired",v:2.5},{k:"stressed",n:"Stressed",v:2},{k:"sad",n:"Sad",v:1.5},{k:"angry",n:"Angry",v:1}];
+const moodOf=k=>MOODS.find(m=>m.k===k);
+const LEX={
+  proud:"proud|did it|done|completed|complete|finished|achieved|nailed|improved|improve|badhe|badha|badhi|increased|best|record|jeet|jeeta|jeeti|won|crushed|topped|cleared|full clear|12 ?h",
+  motivated:"motivated|motivation|determined|focus|focused|josh|energy|energetic|ready|lets go|let's go|karke rah|karungi|karunga|goal|grind|hustle|confident|pumped|fired up|kar sakti|kar sakta",
+  happy:"happy|khush|khushi|maza|mazaa|mast|great|good|accha|achha|acha|badhiya|badiya|fun|smile|yay|love|loved|enjoy|enjoyed|awesome|amazing|lovely|hehe|haha",
+  calm:"calm|peace|peaceful|relaxed|relax|chill|theek|thik|okay|fine|sukoon|shanti|steady|normal|chain",
+  tired:"tired|thak|thaki|thaka|thakan|sleepy|neend|nind|exhausted|drained|burnout|burnt out|sust|aalas|lazy|headache|sar dard|so gayi|so gaya",
+  stressed:"stress|stressed|tension|anxious|anxiety|nervous|pressure|worried|worry|dar|darr|panic|overwhelm|overwhelmed|backlog|behind|ghabra|scared|fear|exam ka dar|pata nahi",
+  sad:"sad|udaas|udas|dukhi|cry|cried|crying|rona|roya|royi|lonely|akela|akeli|hopeless|upset|hurt|bura|low|down|miss|failed|fail|bekaar|bekar|disappointed",
+  angry:"angry|gussa|irritated|irritate|irritating|annoyed|frustrated|frustration|hate|chid|chidh|furious|pagal|mad at"
+};
+const LEXR=Object.fromEntries(Object.entries(LEX).map(([k,v])=>[k,new RegExp("(^|[^a-z])("+v+")(?=[^a-z]|$)","g")]));
+const NEG=/(not|nahi|nahin|nhi|na|no|never|dont|don't|didnt|didn't|isnt|wasnt|bilkul nahi)\s+(\S+\s+)?$/;
+function guessMood(text,k){
+  const t=" "+String(text||"").toLowerCase().replace(/[’']/g,"'")+" ", sc={}; MOODS.forEach(m=>sc[m.k]=0);
+  const good=new Set(["proud","motivated","happy","calm"]);
+  for(const [mk,re] of Object.entries(LEXR)){ re.lastIndex=0; let m;
+    while((m=re.exec(t))){ const before=t.slice(Math.max(0,m.index-22),m.index+m[1].length);
+      if(NEG.test(before)){ if(good.has(mk)) sc.sad+=.6, sc.stressed+=.4; else sc.calm+=.5; } else sc[mk]+=1; } }
+  if(/!{2,}/.test(t)) sc.happy+=.3;
+  const h=studied(k)/3600e3, words=t.trim().split(/\s+/).filter(Boolean).length;
+  if(h>=12){ sc.proud+=1.2; sc.motivated+=.4; } else if(h>=9) sc.motivated+=.7; else if(h<3 && k<dk()) sc.stressed+=.3;
+  let ranked=MOODS.map(m=>[m.k,sc[m.k]]).sort((a,b)=>b[1]-a[1]);
+  if(ranked[0][1]<.5) return words<3 ? null : {k:h>=9?"motivated":"calm", also:null, sure:false};
+  return {k:ranked[0][0], also: ranked[1][1]>=ranked[0][1]*.45 && ranked[1][1]>=.8 ? ranked[1][0] : null, sure:ranked[0][1]>=1.5};
+}
+
+let jKey=null, jData=null, jDay=null, jSaveT=0, jIdle=0, jBusy=false;
+const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const jVault=()=>{ try{ return JSON.parse(localStorage.getItem(JKEY)||"null"); }catch(e){ return null; } };
+async function deriveKey(pw,salt,iter){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]); }
+async function seal(key,obj){ const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(obj))); return {iv:b64(iv),ct:b64(ct)}; }
+async function unseal(key,box){ const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(box.iv)},key,unb64(box.ct)); return JSON.parse(new TextDecoder().decode(pt)); }
+async function jWrite(){ if(!jKey||!jData) return; const v=jVault(); v.data=await seal(jKey,jData); localStorage.setItem(JKEY,JSON.stringify(v)); }
+async function jCreate(pw){ const salt=crypto.getRandomValues(new Uint8Array(16)), iter=250000, key=await deriveKey(pw,salt,iter);
+  jData={entries:{}}; const v={v:1,salt:b64(salt),iter,data:await seal(key,jData)}; localStorage.setItem(JKEY,JSON.stringify(v)); jKey=key; }
+async function jOpen(pw){ const v=jVault(); const key=await deriveKey(pw,unb64(v.salt),v.iter); jData=await unseal(key,v.data); jKey=key; }
+
+function jMsg(t){ const m=$("jMsg"); if(m) m.textContent=t||""; }
+function jClose(){ if(!jKey && !$("jBook").classList.contains("open")) return; clearTimeout(jSaveT); const pending=jKey&&jDirty; const done=()=>{ jKey=null; jData=null; jDirty=false; $("jBook").classList.remove("open"); setTimeout(()=>{ if(!jKey){ $("jPages").textContent=""; } },900); renderJCover(); };
+  if(pending) jSaveNow().finally(done); else done(); }
+let jDirty=false;
+function jTouch(){ clearTimeout(jIdle); jIdle=setTimeout(jClose,5*60e3); }
+function renderJCover(){
+  const c=$("jCoverForm"), v=jVault(); c.textContent="";
+  const pw=document.createElement("input"); pw.type="password"; pw.id="jPw"; pw.autocomplete=v?"current-password":"new-password"; pw.placeholder=v?"Password":"Pick a password"; pw.setAttribute("aria-label",pw.placeholder);
+  const go=document.createElement("button"); go.type="submit"; go.className="btn"; go.textContent=v?"Open":"Create diary";
+  const msg=document.createElement("p"); msg.id="jMsg"; msg.className="jmsg"; msg.setAttribute("aria-live","polite");
+  if(v){ c.append(pw,go,msg); }
+  else { const pw2=document.createElement("input"); pw2.type="password"; pw2.id="jPw2"; pw2.autocomplete="new-password"; pw2.placeholder="Type it again"; pw2.setAttribute("aria-label","Type the password again");
+    const warn=document.createElement("p"); warn.className="jwarn"; warn.textContent="Your entries are encrypted with this password. If you forget it, they can't be recovered.";
+    c.append(pw,pw2,go,warn,msg); }
+}
+$("jCoverForm").addEventListener("submit",async e=>{ e.preventDefault(); if(jBusy) return;
+  if(!(window.crypto&&crypto.subtle)){ jMsg("This browser can't encrypt here. Open the site over https."); return; }
+  const pw=$("jPw").value, v=jVault();
+  if(!pw){ jMsg("Enter your password."); return; }
+  jBusy=true; jMsg(v?"Opening…":"Setting up…");
+  try{
+    if(!v){ if(pw.length<4){ jMsg("Use at least 4 characters."); return; } if(pw!==$("jPw2").value){ jMsg("The two passwords don't match."); return; } await jCreate(pw); }
+    else await jOpen(pw);
+    $("jPw").value=""; jMsg(""); jDay=dk(); renderJPages(); $("jBook").classList.add("open"); jTouch();
+    setTimeout(()=>{ const ta=$("jText"); if(ta) ta.focus(); },700);
+  }catch(err){ jKey=null; jData=null; jMsg("Wrong password."); const cv=$("jCover"); cv.classList.remove("shake"); void cv.offsetWidth; cv.classList.add("shake"); }
+  finally{ jBusy=false; }
+});
+async function jSaveNow(){ clearTimeout(jSaveT); if(!jDirty) return; jDirty=false; await jWrite(); const s=$("jSaved"); if(s) s.textContent="Saved and locked away"; }
+function jEntry(k){ return jData.entries[k]||(jData.entries[k]={text:"",mood:null,guess:null}); }
+function renderJPages(){
+  const box=$("jPages"); box.textContent=""; const k=jDay, e=jData.entries[k]||{text:"",mood:null,guess:null};
+  // left page: writing
+  const L=document.createElement("div"); L.className="jpage jleft";
+  const nav=document.createElement("div"); nav.className="jnav";
+  const prev=document.createElement("button"); prev.type="button"; prev.className="btn small"; prev.textContent="‹"; prev.setAttribute("aria-label","Previous day");
+  const next=document.createElement("button"); next.type="button"; next.className="btn small"; next.textContent="›"; next.setAttribute("aria-label","Next day"); next.disabled=k>=dk();
+  const dt=document.createElement("div"); dt.className="jdate"; dt.innerHTML=""; const b=document.createElement("b"); b.textContent=parseDay(k).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"short"}); const sub=document.createElement("span"); sub.className="muted mono"; sub.textContent=hm(studied(k))+" studied"; dt.append(b,sub);
+  prev.addEventListener("click",()=>{ jSaveNow(); jDay=shiftDay(jDay,-1); renderJPages(); jTouch(); });
+  next.addEventListener("click",()=>{ jSaveNow(); jDay=shiftDay(jDay,1); renderJPages(); jTouch(); });
+  nav.append(prev,dt,next);
+  const ta=document.createElement("textarea"); ta.id="jText"; ta.className="jlines"; ta.value=e.text||""; ta.placeholder="Aaj kaisa raha? Kya achha hua, kya pareshaan kar raha hai…"; ta.setAttribute("aria-label","Diary entry for "+fmtDate(k));
+  const saved=document.createElement("div"); saved.id="jSaved"; saved.className="muted jsaved"; saved.textContent=e.text?"Saved and locked away":"";
+  ta.addEventListener("input",()=>{ const en=jEntry(k); en.text=ta.value; en.at=Date.now(); en.guess=guessMood(ta.value,k); jDirty=true; saved.textContent="Writing…"; renderJMood(); clearTimeout(jSaveT); jSaveT=setTimeout(jSaveNow,1200); jTouch(); });
+  L.append(nav,ta,saved);
+  // right page: mood + graph
+  const Rp=document.createElement("div"); Rp.className="jpage jright";
+  const mb=document.createElement("div"); mb.id="jMood"; Rp.append(mb);
+  const gh=document.createElement("div"); gh.className="label"; gh.style.margin="16px 0 6px"; gh.textContent="Your mood across the run"; Rp.append(gh);
+  const gr=document.createElement("div"); gr.id="jGraph"; Rp.append(gr);
+  const ins=document.createElement("p"); ins.id="jInsight"; ins.className="jinsight"; Rp.append(ins);
+  const tools=document.createElement("div"); tools.className="row"; tools.style.marginTop="12px";
+  const cl=document.createElement("button"); cl.type="button"; cl.className="btn small"; cl.textContent="Close the diary"; cl.addEventListener("click",jClose);
+  const cp=document.createElement("button"); cp.type="button"; cp.className="btn small"; cp.textContent="Change password"; cp.addEventListener("click",()=>jChangePw(Rp));
+  tools.append(cl,cp); Rp.append(tools);
+  box.append(L,Rp); renderJMood();
+}
+function renderJMood(){
+  const box=$("jMood"); if(!box||!jData) return; box.textContent=""; const k=jDay, e=jData.entries[k]||{}, g=e.text?guessMood(e.text,k):null;
+  const p=document.createElement("p"); p.className="jguess";
+  if(e.mood){ p.append("Mood for this day: "); const b=document.createElement("b"); b.textContent=moodOf(e.mood).n; p.append(b,"."); }
+  else if(g){ p.append("Agni thinks you're feeling "); const b=document.createElement("b"); b.textContent=moodOf(g.k).n.toLowerCase()+(g.also?" and a bit "+moodOf(g.also).n.toLowerCase():""); p.append(b,". Tap to confirm or pick another."); }
+  else p.textContent="Write a few lines and Agni will guess your mood.";
+  const chips=document.createElement("div"); chips.className="row jchips";
+  MOODS.forEach(m=>{ const c=document.createElement("button"); c.type="button"; c.className="btn small"; c.textContent=m.n;
+    const on=e.mood?e.mood===m.k:(g&&g.k===m.k); c.setAttribute("aria-pressed",String(!!on)); if(!e.mood&&g&&g.k===m.k) c.classList.add("guess");
+    c.addEventListener("click",()=>{ const en=jEntry(k); en.mood=en.mood===m.k?null:m.k; jDirty=true; jSaveNow(); renderJMood(); jTouch();
+      if(en.mood) say({sweet:"Noted: "+m.n.toLowerCase()+". Jaisa bhi feel ho raha hai, valid hai. Main saath hoon.",tough:m.n+" logged. Feelings note karo, phir kaam pe wapas.",toxic:m.n+"? Theek hai, diary ko pata chal gaya. Ab padhai ko bhi pata chalne de."}[tone()]); });
+    chips.append(c); });
+  box.append(p,chips); renderJGraph();
+}
+function renderJGraph(){
+  const gr=$("jGraph"); if(!gr||!jData) return;
+  const tk=dk(), days=dayList().filter(x=>x<=tk && x!==S.examDate); if(!days.length){ gr.textContent=""; return; }
+  const W=400, H=180, l=62, r=14, t=10, bt=24, n=days.length, sx=i=>l+(n<2?(W-l-r)/2:i*(W-l-r)/(n-1)), sy=v=>t+(5-v)/4*(H-t-bt);
+  const maxH=Math.max(12,...days.map(x=>studied(x)/3600e3));
+  let s=`<svg viewBox="0 0 ${W} ${H}" class="jsvg" role="img" aria-label="Line graph of your mood each day, with study hours as bars">`;
+  [5,4,3.5,2.5,1.5].forEach(v=>{ const m=MOODS.find(x=>x.v===v); s+=`<line x1="${l}" x2="${W-r}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--line)"/><text x="${l-8}" y="${sy(v)+4}" text-anchor="end" class="jax">${m.n}</text>`; });
+  const bw=Math.max(3,Math.min(14,(W-l-r)/n*.55));
+  days.forEach((x,i)=>{ const h=studied(x)/3600e3; if(h>0){ const bh=h/maxH*(H-t-bt); s+=`<rect x="${sx(i)-bw/2}" y="${H-bt-bh}" width="${bw}" height="${bh}" rx="2" fill="var(--focus)" opacity=".22"><title>${fmtDate(x)}: ${hm(studied(x))}</title></rect>`; } });
+  const pts=days.map((x,i)=>{ const e=jData.entries[x], gg=e&&!e.mood&&e.text?guessMood(e.text,x):null; const mk=e&&(e.mood||(gg&&gg.k)); return mk?{i,x,v:moodOf(mk).v,m:moodOf(mk),guess:!e.mood}:null; });
+  let d="", prev=null; pts.forEach(p=>{ if(!p){ prev=null; return; } d+=(prev?"L":"M")+sx(p.i).toFixed(1)+" "+sy(p.v).toFixed(1); prev=p; });
+  if(d) s+=`<path d="${d}" fill="none" stroke="var(--hype)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach(p=>{ if(!p) return; s+=`<circle cx="${sx(p.i)}" cy="${sy(p.v)}" r="${p.x===jDay?6:4.2}" fill="${p.guess?"var(--card)":"var(--hype)"}" stroke="var(--hype)" stroke-width="2"><title>${fmtDate(p.x)}: ${p.m.n}${p.guess?" (Agni's guess)":""}</title></circle>`; });
+  const lab=[0,Math.floor((n-1)/2),n-1].filter((v,i,a)=>a.indexOf(v)===i);
+  lab.forEach(i=>{ s+=`<text x="${sx(i)}" y="${H-8}" text-anchor="middle" class="jax">${parseDay(days[i]).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}</text>`; });
+  s+=`</svg>`; gr.innerHTML=s;
+  // insight: mood on long days vs short days
+  const rows=pts.filter(Boolean).map(p=>({v:p.v,h:studied(p.x)/3600e3}));
+  const avg=a=>a.reduce((x,y)=>x+y.v,0)/a.length, near=v=>MOODS.reduce((a,b)=>Math.abs(b.v-v)<Math.abs(a.v-v)?b:a);
+  const hi=rows.filter(r=>r.h>=10), lo=rows.filter(r=>r.h<10), ins=$("jInsight");
+  if(hi.length>=2 && lo.length>=2){ const a=avg(hi), b=avg(lo);
+    ins.textContent="On 10h+ days you're mostly "+near(a).n.toLowerCase()+"; on lighter days, "+near(b).n.toLowerCase()+"."+(a-b>=.7?" Studying more seems to lift you up.":b-a>=.7?" Long days are wearing you down, so plan proper breaks.":""); }
+  else ins.textContent = rows.length ? "Keep writing. After a few long and short days, Agni will spot how study hours and mood connect." : "Bars are your study hours. Write an entry and your mood line starts here.";
+}
+function jChangePw(host){
+  if(host.querySelector(".jchg")) return;
+  const f=document.createElement("form"); f.className="jchg row";
+  const a=document.createElement("input"); a.type="password"; a.placeholder="New password"; a.autocomplete="new-password"; a.setAttribute("aria-label","New password");
+  const b2=document.createElement("input"); b2.type="password"; b2.placeholder="Type it again"; b2.autocomplete="new-password"; b2.setAttribute("aria-label","Type the new password again");
+  const go=document.createElement("button"); go.type="submit"; go.className="btn small"; go.textContent="Save password";
+  const m=document.createElement("span"); m.className="muted"; m.style.fontSize="12.5px";
+  f.append(a,b2,go,m); host.append(f);
+  f.addEventListener("submit",async e=>{ e.preventDefault(); if(a.value.length<4){ m.textContent="Use at least 4 characters."; return; } if(a.value!==b2.value){ m.textContent="They don't match."; return; }
+    const salt=crypto.getRandomValues(new Uint8Array(16)), iter=250000, key=await deriveKey(a.value,salt,iter);
+    localStorage.setItem(JKEY,JSON.stringify({v:1,salt:b64(salt),iter,data:await seal(key,jData)})); jKey=key; f.remove(); jTouch();
+    say({sweet:"Naya password set. Ise yaad rakhna, warna main bhi nahi khol paunga!",tough:"Password badal gaya. Yaad rakhna.",toxic:"Naya password. Bhoolna mat, main recover nahi karta."}[tone()]); });
+}
+document.addEventListener("visibilitychange",()=>{ if(document.hidden) jClose(); });
+$("jBook").addEventListener("pointerdown",()=>{ if(jKey) jTouch(); });
+renderJCover();
 
 /* ---------- boot ---------- */
 function renderAll(){ syncPomoInputs(); $("examIn").value=S.examDate; renderTones(); renderSubjects(); renderGoals(); renderQuests(); renderMissions(); renderBars(); renderTop(); renderCal(); renderShelf(); render(); setMood(tone()); }
