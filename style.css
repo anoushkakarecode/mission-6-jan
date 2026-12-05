@@ -404,3 +404,5 @@ input[type=time]{background:var(--bg);border:1px solid var(--line);border-radius
 .dreamoff #boardTools,.dreamoff #tray{opacity:.35;pointer-events:none}
 @media (max-width:560px){.dreamtag{font-size:10px;padding:3px 9px}}
 .pin .sp{display:none}
+.dayedit{gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.dayedit input{width:62px}

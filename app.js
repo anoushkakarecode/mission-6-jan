@@ -697,6 +697,40 @@ function showDay(k){
   else box.append("Missed. It happens. The next flame matters more.");
   const subs=Object.entries(d.subj||{}).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).map(x=>x[0]+" "+hm(x[1]));
   if(subs.length){ const s=document.createElement("div"); s.className="muted"; s.style.fontSize="12px"; s.style.marginTop="4px"; s.textContent=subs.join(" · "); box.append(s); }
+  if(k<tk) box.append(dayEditor(k,ms));
+}
+/* fix a past day's hours (forgot the timer running, or studied without it) */
+function dayEditor(k,ms){
+  const f=document.createElement("form"); f.className="row dayedit";
+  const lab=document.createElement("span"); lab.className="label"; lab.textContent="Wrong hours? Set this day to";
+  const hIn=document.createElement("input"); hIn.type="number"; hIn.min="0"; hIn.max="24"; hIn.value=Math.floor(ms/3600e3); hIn.setAttribute("aria-label","Hours for this day");
+  const mIn=document.createElement("input"); mIn.type="number"; mIn.min="0"; mIn.max="59"; mIn.value=Math.floor(ms%3600e3/60e3); mIn.setAttribute("aria-label","Minutes for this day");
+  const sv=document.createElement("button"); sv.type="submit"; sv.className="btn small"; sv.textContent="Save";
+  const msg=document.createElement("span"); msg.className="muted"; msg.setAttribute("aria-live","polite");
+  f.append(lab,hIn,"h",mIn,"m",sv,msg);
+  f.addEventListener("submit",e=>{ e.preventDefault();
+    const h=Number(hIn.value)||0, m=Number(mIn.value)||0;
+    if(h<0||m<0||m>59||h*60+m>24*60){ msg.textContent="Enter between 0h and 24h."; return; }
+    const before=studied(k), now=(h*60+m)*60e3; if(now===before){ msg.textContent="No change."; return; }
+    setDayMs(k,now); changed(); renderAll(); selDay=k; renderCal(); showDay(k);
+    const diff=now-before, t=tone();
+    say(diff<0
+      ? {sweet:fmtDate(k)+" theek kar diya: "+hm(now)+". Sach waale ghante hi asli ghante hain.",tough:fmtDate(k)+" ab "+hm(now)+". Honest count. Agli baar timer band karna.",toxic:hm(-diff)+" kaat diye "+fmtDate(k)+" se. Timer akela padh raha tha kya?"}[t]
+      : {sweet:fmtDate(k)+" mein "+hm(diff)+" jod diye. Bina timer ke bhi padha, wah!",tough:fmtDate(k)+" ab "+hm(now)+". Theek hai, par timer chalana mat bhoolna.",toxic:hm(diff)+" jod diye "+fmtDate(k)+" mein. Sach bol raha hai na? Main dekh raha hoon."}[t], t);
+  });
+  return f;
+}
+function setDayMs(k,ms){
+  const d=day(k), sum=Object.values(d.subj).reduce((a,b)=>a+b,0);
+  if(sum>0){ const r=ms/sum, ks=Object.keys(d.subj); let acc=0;
+    ks.forEach(x=>{ d.subj[x]=Math.round(d.subj[x]*r); acc+=d.subj[x]; }); d.subj[ks[0]]+=ms-acc;
+    ks.forEach(x=>{ if(d.subj[x]<=0) delete d.subj[x]; }); }
+  else if(ms>0) d.subj[S.curSubj]=ms;
+  if(d.ms>0 && d.amMs) d.amMs=Math.min(ms,Math.round(d.amMs*ms/d.ms));
+  d.ms=ms;
+  if(d.blocks) d.blocks=Math.min(d.blocks,Math.floor(ms/blockMs()));
+  if(ms<6*3600e3) delete d.halfAt;
+  if(ms<GOAL_MS){ delete d.celebrated; delete d.doneAt; } else d.celebrated=1;
 }
 
 /* ---------- badges = stickers ----------
@@ -775,7 +809,7 @@ const BADGES=[
   M("legend","lv15","Mission Ready","crown","LEVEL 15",["#FFE066","#7C5CFF"],"Reach level 15, the top of the fire path.","The top of the fire path. Mission 6 Jan: ready.",c=>[c.lvl,15],"burst","level")
 ];
 const TERMS={
-  daily:{name:"Daily",title:"Daily stickers",sub:"Short-term. Earn them again and again, and each one stacks (×2, ×3...)."},
+  daily:{name:"Daily",title:"Daily stickers",sub:"Short-term. Earn them again and again, and every repeat upgrades the item (up to level 6)."},
   rare:{name:"Rare",title:"Rare",sub:"Your first big milestones. One of each, ever."},
   epic:{name:"Epic",title:"Epic",sub:"Long-term. Weeks of grind, with a foil finish."},
   legend:{name:"Legendary",title:"Legendary",sub:"The whole run. Holographic, and very hard to get."}
