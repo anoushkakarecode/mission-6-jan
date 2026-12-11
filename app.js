@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 
 const QUOTES = {
   sweet: [
-    "Tujhse hoga. Ek ek ghanta, ek ek eent. 6 Jan ko poora ghar khada milega.",
+    "Tujhse hoga. Ek ek ghanta, ek ek eent. 3 Jan ko poora ghar khada milega.",
     "Thakan ho rahi hai? Paani pi, lambi saans le, aur wapas aa. Proud of you.",
     "Perfect nahi chahiye aaj. Bas present reh. Baithe rehna hi jeet hai.",
     "Future you on exam day is already thanking you for this exact hour.",
@@ -57,9 +57,10 @@ const MOUTH = {sweet:"M50 104 Q60 114 70 104", tough:"M51 107 L69 107", toxic:"M
 const BROWS = {sweet:"M42 79 L54 79 M66 79 L78 79", tough:"M42 79 L54 82 M66 82 L78 79", toxic:"M42 75 L55 83 M65 83 L78 75"};
 
 /* ---------- state ---------- */
-function defaults(){ return {v:1, examDate:"2027-01-06", days:{}, running:null, subjects:["Theory","Practice questions","Revision","Mock test"], curSubj:"Theory", missions:[], tone:"auto", pomo:{on:true,focus:50,brk:10}, breakUntil:0, updatedAt:0}; }
+function defaults(){ return {v:1, examDate:"2027-01-03", days:{}, running:null, subjects:["Theory","Practice questions","Revision","Mock test"], curSubj:"Theory", missions:[], tone:"auto", pomo:{on:true,focus:50,brk:10}, breakUntil:0, updatedAt:0}; }
 let S = defaults();
 try { const raw = localStorage.getItem(LS); if (raw) S = Object.assign(defaults(), JSON.parse(raw)); } catch(e){}
+if(S.examDate==="2027-01-06" && !S.examMoved){ S.examDate="2027-01-03"; S.examMoved=1; }   // exam is on 3 Jan, not 6 Jan
 
 function changed(){
   S.updatedAt = Date.now();
@@ -761,7 +762,7 @@ const BADGES=[
   M("legend","h400","Exam Ready","trophy","400 HRS",["#FFD166","#FF5C8A"],"Study 400 hours in total.","400 hours. You walk in on exam day already ready.",c=>[c.totalH,400],"burst","hours"),
   M("legend","q2500","Question Machine","bolt","2500 Q",["#5EE6A8","#7C5CFF"],"Solve 2,500 questions in total.","2,500 questions. You don't solve them anymore, you recognise them.",c=>[c.qT,2500],"burst","questions"),
   M("legend","lv10","Phoenix","wings","LEVEL 10",["#FF9F43","#E0245E"],"Reach level 10.","You burned through every hard day and rose higher each time.",c=>[c.lvl,10],"burst","level"),
-  M("legend","lv15","Mission Ready","crown","LEVEL 15",["#FFE066","#7C5CFF"],"Reach level 15, the top of the fire path.","The top of the fire path. Mission 6 Jan: ready.",c=>[c.lvl,15],"burst","level")
+  M("legend","lv15","Mission Ready","crown","LEVEL 15",["#FFE066","#7C5CFF"],"Reach level 15, the top of the fire path.","The top of the fire path. Mission 3 Jan: ready.",c=>[c.lvl,15],"burst","level")
 ];
 const TERMS={
   daily:{name:"Daily",title:"Daily stickers",sub:"Short-term. Earn them again and again, and every repeat upgrades the item (up to level 6)."},
@@ -1043,7 +1044,7 @@ $("boardBg").addEventListener("change",e=>{ S.boardBg=e.target.value; changed();
 $("boardClear").addEventListener("click",()=>{ const b=$("boardClear"); if(b.dataset.arm){ S.board=[]; selPin=null; delete b.dataset.arm; b.textContent="Empty the house"; changed(); renderBoard(); } else { b.dataset.arm="1"; b.textContent="Tap again to empty"; setTimeout(()=>{ delete b.dataset.arm; b.textContent="Empty the house"; },4000); } });
 
 /* --- levels: the whole fire path --- */
-const LVLWHY=["Every fire starts with one spark.","It's glowing. Keep feeding it.","The fire has caught. No going back now.","A steady flame. Bad days can't blow it out.","People can see this fire now.","Big enough to warm everyone around you.","Spreading into every subject.","Nothing in the syllabus is safe.","Fierce, hot and unstoppable.","You burned down and rose higher.","Brighter than every doubt.","Moving fast, leaving a trail of done chapters.","An explosion of preparation.","You forge your own stars now.","Mission 6 Jan: ready."];
+const LVLWHY=["Every fire starts with one spark.","It's glowing. Keep feeding it.","The fire has caught. No going back now.","A steady flame. Bad days can't blow it out.","People can see this fire now.","Big enough to warm everyone around you.","Spreading into every subject.","Nothing in the syllabus is safe.","Fierce, hot and unstoppable.","You burned down and rose higher.","Brighter than every doubt.","Moving fast, leaving a trail of done chapters.","An explosion of preparation.","You forge your own stars now.","Mission 3 Jan: ready."];
 const LVLPERK={5:"Unlocks the Blaze sticker",10:"Unlocks the Phoenix sticker",15:"Unlocks the Mission Ready sticker"};
 function renderLevels(){
   const xp=totalXp(), L=levelOf(xp), box=$("lvlList"); box.textContent="";
@@ -1094,7 +1095,7 @@ const STICKERS=["Beast mode","Main character day","Absolute legend","Brain on fi
 const CHEERS={
   sweet:[
     "AAAH, 12 ghante complete! Main khushi se literally jal raha hoon. Aaj jo kiya hai, bahut log sirf sochte reh jaate hain. Streak ab {streak} din ki hai. Paani pi, thoda stretch kar, aur ek minute ke liye khud pe proud feel kar. Seriously, tu kamaal hai.",
-    "Dekha? Ho gaya! 12 ghante, poore. Yeh calendar pe ek aur flame hai, aur har flame 6 Jan ko tera confidence banegi. {full} flame days ho gaye ab. Aaj ka title tera hai: \"{sticker}\". Main bahut proud hoon."
+    "Dekha? Ho gaya! 12 ghante, poore. Yeh calendar pe ek aur flame hai, aur har flame 3 Jan ko tera confidence banegi. {full} flame days ho gaye ab. Aaj ka title tera hai: \"{sticker}\". Main bahut proud hoon."
   ],
   tough:[
     "12. Poore. Yahi hota hai jab vaada nibhaya jaata hai. Streak {streak}. Ab yeh standard hai, exception nahi. Kal bhi yahi, aur ek ghanta pehle khatam karne ki koshish. Respect.",
@@ -1166,7 +1167,7 @@ function render(){
   if(!S.pomo.on){ box.classList.remove("break"); $("pomoLabel").textContent="Pomodoro off"; $("pomoTime").textContent="—"; $("pomoHint").textContent="Turn it on to get automatic breaks"; }
   else if(S.breakUntil>n){ box.classList.add("break"); $("pomoLabel").textContent="Break"; $("pomoTime").textContent=ms2(S.breakUntil-n); $("pomoHint").textContent="Screen se door. Paani, stretch, aankhein band."; }
   else { box.classList.remove("break"); $("pomoLabel").textContent="Focus block"; const left=S.pomo.focus*60e3-(S.running?n-S.running.blockStart:0); $("pomoTime").textContent=ms2(left); $("pomoHint").textContent=S.running?"Break comes automatically after this block":"Block starts when you press Start"; }
-  document.title=(S.running?hms(ms)+" · ":"")+"Mission 6 Jan";
+  document.title=(S.running?hms(ms)+" · ":"")+"Mission 3 Jan";
   renderDay();
 }
 
@@ -1340,7 +1341,7 @@ $("exportBtn").addEventListener("click",()=>{
 $("importIn").addEventListener("change",e=>{
   const f=e.target.files&&e.target.files[0]; if(!f) return;
   f.text().then(t=>{ const data=JSON.parse(t); if(!data||typeof data!=="object"||!data.days) throw new Error("bad"); if(data.journalVault){ localStorage.setItem("mission6jan.journal",JSON.stringify(data.journalVault)); delete data.journalVault; jClose(); renderJCover(); } S=Object.assign(defaults(), data); changed(); rollover(Date.now()); renderAll(); setSync("Backup restored"); })
-   .catch(()=>setSync("That file isn't a Mission 6 Jan backup"));
+   .catch(()=>setSync("That file isn't a Mission 3 Jan backup"));
   e.target.value="";
 });
 $("chatForm").addEventListener("submit",e=>{ e.preventDefault(); const v=$("chatIn").value; $("chatIn").value=""; send(v); });

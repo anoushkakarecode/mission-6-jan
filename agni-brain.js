@@ -61,7 +61,7 @@
       id: "who", pri: 60, bare: true,
       re: /(who are you|kaun ho|kon ho|tum kaun|tu kaun|what are you|your name|tera naam|tumhara naam)/,
       all: [
-        "Main Agni hoon, teri study table ki chhoti si aag. Kaam simple hai: tujhe 6 Jan tak roz 12 ghante tak le jaana. Kabhi pyaar se, kabhi daant ke, aur kabhi Sharma ji ka naam leke. Tone upar se badal sakte hain: Sweet, Tough love, Toxic, ya Auto, jahan main tera pace dekh ke mood badalta hoon. Ab bata, kya chal raha hai?"
+        "Main Agni hoon, teri study table ki chhoti si aag. Kaam simple hai: tujhe 3 Jan tak roz 12 ghante tak le jaana. Kabhi pyaar se, kabhi daant ke, aur kabhi Sharma ji ka naam leke. Tone upar se badal sakte hain: Sweet, Tough love, Toxic, ya Auto, jahan main tera pace dekh ke mood badalta hoon. Ab bata, kya chal raha hai?"
       ]
     },
     {
@@ -92,7 +92,7 @@
         ],
         tough: [
           "Depend karta hai. Agar roz 12 hue, toh haan, bilkul. Agar roz 'kal se pakka', toh nahi. {days} din ka matlab hai lagbhag {tank} ghante. Itne mein topper bana ja sakta hai, aur itne hi mein sab barbaad bhi ho sakta hai. Choice teri hai, aaj se.",
-          "Main future nahi jaanta, par itna jaanta hoon: yeh sawaal poochne se zyada kaam aayega agla block. {pace}. {left} baaki aaj ke. Pehle aaj jeet, phir 6 Jan khud dekh lega."
+          "Main future nahi jaanta, par itna jaanta hoon: yeh sawaal poochne se zyada kaam aayega agla block. {pace}. {left} baaki aaj ke. Pehle aaj jeet, phir 3 Jan khud dekh lega."
         ],
         toxic: [
           "Ho payega? Agar itna hi time chat mein laga toh Sharma ji ka beta bhi sympathy card bhejega. Mazaak alag, numbers saaf hain: {days} din, lagbhag {tank} ghante. Kaafi hai. Bas unhe reels ko mat de dena.",
@@ -105,7 +105,7 @@
       re: /(\bhype\b|hype me|pump me|josh|boost|energy do|charge kar|let'?s go|lets go|inspire|inspiration|quote|motivational|jazba|junoon|fire me up|bol kuch)/,
       body: {
         sweet: [
-          "Sun. Roz 12 ghante ka vaada, yeh har koi nahi karta. Har koi sapne dekhta hai, kam log unke liye subah uthte hain. Tu un kam logon mein hai. Aaj {h} ho chuka hai, aur har minute 6 Jan wale din ko thoda aasaan bana raha hai. Socho us din result dekh ke kaisa lagega. Woh feeling abhi kamaayi ja rahi hai, isi table pe. Chal, ek block, uske liye.",
+          "Sun. Roz 12 ghante ka vaada, yeh har koi nahi karta. Har koi sapne dekhta hai, kam log unke liye subah uthte hain. Tu un kam logon mein hai. Aaj {h} ho chuka hai, aur har minute 3 Jan wale din ko thoda aasaan bana raha hai. Socho us din result dekh ke kaisa lagega. Woh feeling abhi kamaayi ja rahi hai, isi table pe. Chal, ek block, uske liye.",
           "Ek din yeh sab ek kahani banegi: 'December mein roz 12 ghante padhai ki thi'. Aur log sunenge. Woh kahani abhi likhi ja rahi hai. Har page, har block, us kahani ki ek line hai. {days} din aur. Mujhe tujhpe poora bharosa hai, ab tujhe bhi karna hai."
         ],
         tough: [
@@ -113,7 +113,7 @@
           "Apni life se nikalna hai ya aise hi lifetime below avg logo ke beech khud ko best samajhna hai? Average banna aasaan hai, koi mehnat nahi lagti. Alag banna hai toh roz 12. {days} din. Na kam, na bahana. Chal."
         ],
         toxic: [
-          "Hype chahiye? Lo: rishtedaar result ka wait kar rahe hain popcorn lekar. Sharma ji ka beta already celebrate karne ki practice kar raha hai. Unka popcorn thanda kar de. 6 Jan ko sabka muh band karna hai, aur woh sirf aaj ke {left} se hoga. Chal, show time.",
+          "Hype chahiye? Lo: rishtedaar result ka wait kar rahe hain popcorn lekar. Sharma ji ka beta already celebrate karne ki practice kar raha hai. Unka popcorn thanda kar de. 3 Jan ko sabka muh band karna hai, aur woh sirf aaj ke {left} se hoga. Chal, show time.",
           "Hype nahi, ek mirror chahiye. Par chal, hype bhi de deta hoon: tujhmein woh sab hai jo chahiye. Bas use phone se nikaal ke book mein daalna hai. {days} din mein sabko galat saabit kar, mujhe bhi."
         ]
       }
@@ -154,7 +154,7 @@
           "Kabhi kabhi mann nahi lagta kyunki topic bahut bada lagta hai. Usse tod de: poora chapter nahi, bas pehle 3 page. Chhota target, chhoti jeet, aur phir agla."
         ],
         tough: [
-          "Apni life se nikalna hai ya aise hi lifetime below avg logo ke beech khud ko best samajhna hai? Mann ka wait karega toh 6 Jan bhi nikal jaayega aur mann tab bhi nahi aayega. Discipline lekar aa, motivation peeche peeche aa jaayega.",
+          "Apni life se nikalna hai ya aise hi lifetime below avg logo ke beech khud ko best samajhna hai? Mann ka wait karega toh 3 Jan bhi nikal jaayega aur mann tab bhi nahi aayega. Discipline lekar aa, motivation peeche peeche aa jaayega.",
           "Motivation nahi aayega. Woh ek feeling hai, aur feelings timetable follow nahi karti. Timer follow karta hai. {left} baaki hain aaj ke. Start daba aur 10 minute baad mujhse baat kar.",
           "Quit karne ka mann hai? Theek hai, aaj ka plan quit kar, apna sapna nahi. Chhota target le, par ruk mat."
         ],
@@ -176,7 +176,7 @@
       body: {
         sweet: [
           "Phone ko doosre kamre mein rakh de, sirf ek block ke liye. Notifications band, aur jo bhi zaroori hoga woh {focus} minute wait kar lega. Baad mein jitna dekhna hai dekh lena, promise.",
-          "Reels 6 Jan ke baad bhi wahin rahengi, unka koi exam nahi hai. Tera yeh ghanta wapas nahi aayega. Phone ko ulta karke rakh de, aur break mein dekh lena, deal?"
+          "Reels 3 Jan ke baad bhi wahin rahengi, unka koi exam nahi hai. Tera yeh ghanta wapas nahi aayega. Phone ko ulta karke rakh de, aur break mein dekh lena, deal?"
         ],
         tough: [
           "Phone utha ke kya milega? Do minute ki khushi, do saal ka pachtawa. 10 minute phone kabhi 10 minute nahi hota, aur tujhe yeh pata hai. Rakh usse, door.",
@@ -411,7 +411,7 @@
           "Dil ki baatein bhi zaroori hain, main samajhta hoon. Par abhi ke liye unhe ek side mein rakh de, {days} din ki baat hai. Jo sach mein tere apne hain, woh wait karenge."
         ],
         tough: [
-          "Party 6 Jan ke baad. Abhi tera match syllabus se hai. Jo dost sach mein dost hain, woh samjhenge.",
+          "Party 3 Jan ke baad. Abhi tera match syllabus se hai. Jo dost sach mein dost hain, woh samjhenge.",
           "Game mein level up ho raha hai, life mein nahi. Priority set kar aur us pe tik."
         ],
         toxic: [
