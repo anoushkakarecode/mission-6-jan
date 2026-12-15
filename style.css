@@ -513,3 +513,10 @@ input[type=time]{background:var(--bg);border:1px solid var(--line);border-radius
 .exdel{color:var(--tough)}
 @media (max-width:640px){.exrow{grid-template-columns:1fr auto}.exrow input:first-child{grid-column:1/-1;font-size:12px;padding:5px 9px;color:var(--muted)}.tname{font-size:17px}}
 @media (prefers-reduced-motion:reduce){.tdl.hot,.tix.thud .tstamp{animation:none}}
+
+.tix.college{background:radial-gradient(120% 90% at 0 0,color-mix(in srgb,var(--c) 30%,transparent),transparent 62%),linear-gradient(160deg,#1d2c48,#141a30)}
+.tix.st-short{--c:#7fd3ff} .tix.st-interview{--c:var(--hype)}
+.tix.college.st-result{--c:var(--focus)} .tix.college.out-admitted{--c:var(--ok)} .tix.college.out-waitlist{--c:var(--hype)} .tix.college.out-rejected{--c:#8b88b5}
+.tadd .btn{min-width:110px}
+.exseg{display:flex;gap:6px;margin:-4px 0 14px}
+.exseg .btn[aria-pressed=true]{background:var(--focus);border-color:var(--focus);color:#fff}
