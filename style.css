@@ -444,3 +444,72 @@ input[type=time]{background:var(--bg);border:1px solid var(--line);border-radius
 @media (max-width:760px){.jpages{grid-template-columns:1fr}.jleft{border-right:0;border-bottom:2px dashed rgba(124,92,255,.35)}.jbook{min-height:520px}}
 @media (prefers-reduced-motion:reduce){.jcover{transition:opacity .2s}.jbook.open .jcover{transform:none}.jagni{animation:none}}
 .jlines{font-family:var(--f-body)}
+
+/* ---------- my exams: hall tickets ---------- */
+.tixsec{margin:0 0 22px}
+.tixhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:10px}
+.tixhead h2{font-size:20px}
+.tixrail{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 12px;scrollbar-width:thin}
+.tix{--c:var(--focus);flex:0 0 min(360px,86vw);scroll-snap-align:start;display:flex;min-height:200px;border-radius:18px;position:relative;color:var(--text);
+  background:radial-gradient(120% 90% at 0 0,color-mix(in srgb,var(--c) 30%,transparent),transparent 62%),linear-gradient(160deg,#25224a,#17162f);
+  -webkit-mask:radial-gradient(circle at calc(100% - 96px) 0,#0000 10px,#000 10.5px) top/100% 51% no-repeat,radial-gradient(circle at calc(100% - 96px) 100%,#0000 10px,#000 10.5px) bottom/100% 51% no-repeat;
+          mask:radial-gradient(circle at calc(100% - 96px) 0,#0000 10px,#000 10.5px) top/100% 51% no-repeat,radial-gradient(circle at calc(100% - 96px) 100%,#0000 10px,#000 10.5px) bottom/100% 51% no-repeat}
+.tix.st-todo{--c:var(--tough)} .tix.st-applied{--c:var(--focus)} .tix.st-admit{--c:var(--hype)} .tix.st-done{--c:#7fd3ff} .tix.st-result{--c:var(--ok)}
+.tmain{flex:1;min-width:0;padding:14px 14px 12px 16px;display:flex;flex-direction:column;gap:6px;border-left:4px solid var(--c);border-radius:18px 0 0 18px}
+.ttop{display:flex;justify-content:space-between;align-items:center}
+.tkind{font-size:10px;letter-spacing:.22em;color:var(--muted);font-weight:700}
+.tstamp{font-family:var(--f-display);font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--c);border:2px solid var(--c);border-radius:6px;padding:2px 8px;transform:rotate(-7deg);box-shadow:0 0 14px color-mix(in srgb,var(--c) 35%,transparent)}
+.tix.thud .tstamp{animation:thud .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes thud{0%{transform:rotate(-20deg) scale(1.9);opacity:0}100%{transform:rotate(-7deg) scale(1);opacity:1}}
+.tname{font-size:19px;line-height:1.15;margin-top:2px}
+.tdate{font-size:12.5px;color:var(--muted)}
+.tdl{font-size:12.5px;font-weight:600;padding:5px 9px;border-radius:9px;background:rgba(255,255,255,.05);align-self:flex-start}
+.tdl.warm{color:var(--hype);background:rgba(255,209,102,.1)}
+.tdl.hot{color:#fff;background:var(--tough);animation:hot 1.6s ease-in-out infinite}
+.tdl.late{color:var(--tough);background:rgba(255,92,138,.12)}
+.tdl.okd{color:var(--ok);background:rgba(94,230,168,.08);font-weight:500}
+.tdl.hint{color:var(--muted);font-weight:500;font-style:italic}
+@keyframes hot{50%{box-shadow:0 0 0 4px rgba(255,92,138,.25)}}
+.tinfo{display:flex;flex-wrap:wrap;gap:4px 16px;margin:2px 0 0}
+.tinfo dt{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.tinfo dd{margin:0;font-size:13px;font-weight:600}
+.tstep{display:flex;align-items:flex-start;margin-top:auto;padding-top:8px}
+.tstep button{flex:1;background:none;border:0;padding:4px 0 0;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative;color:var(--muted);font-size:9.5px;line-height:1.1;cursor:pointer}
+.tstep button::before{content:"";position:absolute;top:10px;left:-50%;width:100%;height:2px;background:rgba(255,255,255,.12)}
+.tstep button:first-child::before{display:none}
+.tstep button.past::before,.tstep button.now::before{background:var(--c)}
+.tstep i{width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:#17162f;position:relative;z-index:1;transition:transform .15s}
+.tstep .past i{background:var(--c);border-color:var(--c)}
+.tstep .now i{background:var(--c);border-color:#fff;transform:scale(1.35);box-shadow:0 0 10px var(--c)}
+.tstep .now{color:var(--text);font-weight:700}
+.tstep button:hover i{transform:scale(1.4)}
+.tstub{flex:0 0 96px;border-left:2px dashed rgba(255,255,255,.16);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px 6px;text-align:center}
+.tbig{font-family:var(--f-display);font-size:40px;font-weight:800;line-height:.9;color:var(--c)}
+.tbig.tba{font-size:28px;color:var(--muted)}
+.tstub.soon .tbig{color:var(--tough);text-shadow:0 0 18px rgba(255,92,138,.5)}
+.tstub.over .tbig{color:var(--ok)}
+.tunit{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tlink{font-size:12px;font-weight:600;color:var(--c);text-decoration:none}
+.tedit{margin-top:2px}
+.tadd{-webkit-mask:none;mask:none;background:transparent;border:2px dashed rgba(255,255,255,.18);flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;flex-basis:min(220px,60vw);padding:16px;text-align:center;transition:border-color .2s,background .2s}
+.tadd b{font-size:36px;line-height:1;color:var(--focus);font-family:var(--f-display)}
+.tadd span{font-weight:700}
+.tadd small{font-size:11.5px}
+.tadd:hover{border-color:var(--focus);background:rgba(124,92,255,.08)}
+.exdlg{width:min(540px,calc(100vw - 24px));text-align:left;max-height:calc(100vh - 40px);overflow:auto}
+.exdlg h3{margin:0 0 12px}
+.exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.exgrid .fld{display:flex;flex-direction:column;gap:4px}
+.exgrid .wide{grid-column:1/-1}
+.exlab{margin:14px 0 6px}
+.exfields{display:flex;flex-direction:column;gap:6px}
+.exrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) auto;gap:6px;align-items:center}
+.exsug{gap:6px;margin-top:8px}
+.exsug .btn{color:var(--muted)}
+.exnotes{width:100%;min-height:80px;resize:vertical;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-family:var(--f-body);font-size:14px;color:var(--text)}
+.exmsg{color:var(--tough);font-size:13px;min-height:1em;margin:6px 0 0}
+.exbar{margin-top:10px;gap:8px}
+.exsave{min-width:0;font-size:15px;padding:10px 18px}
+.exdel{color:var(--tough)}
+@media (max-width:640px){.exrow{grid-template-columns:1fr auto}.exrow input:first-child{grid-column:1/-1;font-size:12px;padding:5px 9px;color:var(--muted)}.tname{font-size:17px}}
+@media (prefers-reduced-motion:reduce){.tdl.hot,.tix.thud .tstamp{animation:none}}

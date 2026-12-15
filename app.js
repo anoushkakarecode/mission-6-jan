@@ -1509,8 +1509,115 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden) jClose();
 $("jBook").addEventListener("pointerdown",()=>{ if(jKey) jTouch(); });
 renderJCover();
 
+/* ---------- my exams: hall-ticket rail under the countdown ---------- */
+const EX_ST=[["todo","Form pending","FORM DUE"],["applied","Applied","APPLIED"],["admit","Admit card","ADMIT CARD"],["done","Exam given","GIVEN"],["result","Result out","RESULT"]];
+const EX_QUICK=["Application no.","Roll no.","Centre","Shift / time","Fee","Admit card date","Result date","Portal link","Login ID"];
+const exDays=k=>k?Math.round((parseDay(k)-parseDay(calKey()))/864e5):null;
+const exRel=d=>d>1?"in "+d+" days":d===1?"tomorrow":d===0?"today":d===-1?"yesterday":(-d)+" days ago";
+const exFmt=k=>parseDay(k).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+function el(t,c,txt){ const e=document.createElement(t); if(c) e.className=c; if(txt!=null) e.textContent=txt; return e; }
+function exStIdx(x){ const i=EX_ST.findIndex(s=>s[0]===x.status); return i<0?1:i; }
+function exKey(x){ const i=exStIdx(x); if(i>=3) return "3"+(x.date||"9999"); return (i===0?"0"+(x.deadline||x.date||"9999"):"1"+(x.date||"9999")); }
+function renderExams(){
+  const rail=$("exRail"); rail.textContent=""; S.exams=S.exams||[];
+  const list=S.exams.slice().sort((a,b)=>exKey(a)<exKey(b)?-1:1);
+  // heading alert
+  const due=list.filter(x=>exStIdx(x)===0 && x.deadline && exDays(x.deadline)>=0).sort((a,b)=>a.deadline<b.deadline?-1:1)[0];
+  const al=$("exAlert"); al.textContent=""; al.className="chip";
+  if(due){ const d=exDays(due.deadline); al.textContent=(d<=3?"⚠ ":"")+due.name+" form closes "+exRel(d); al.classList.add(d<=3?"bad":"warn"); }
+  else if(list.length){ al.textContent=list.length+" exam"+(list.length>1?"s":"")+" on the radar"; }
+  else al.hidden=true;
+  if(list.length) al.hidden=false;
+  list.forEach(x=>{
+    const si=exStIdx(x), st=EX_ST[si];
+    const t=el("article","tix st-"+st[0]);
+    const main=el("div","tmain");
+    const top=el("div","ttop"); top.append(el("span","tkind","HALL TICKET"), el("span","tstamp",st[2])); main.append(top);
+    main.append(el("h3","tname",x.name));
+    main.append(el("div","tdate mono",x.date?"Exam · "+exFmt(x.date):"Exam date not announced"));
+    // application deadline line
+    const dl=el("div","tdl");
+    if(x.deadline){ const d=exDays(x.deadline);
+      if(si===0){ if(d<0){ dl.textContent="Form deadline passed · "+fmtDate(x.deadline); dl.classList.add("late"); }
+        else { dl.textContent="Form closes "+exRel(d)+" · "+fmtDate(x.deadline); if(d<=3) dl.classList.add("hot"); else if(d<=10) dl.classList.add("warm"); } }
+      else { dl.textContent="✓ Form submitted"; dl.classList.add("okd"); }
+    } else if(si===0){ dl.textContent="Add the form deadline so Agni can nag you"; dl.classList.add("hint"); }
+    else dl.hidden=true;
+    main.append(dl);
+    const info=(x.fields||[]).filter(f=>f.k&&f.v&&!/^https?:\/\//i.test(f.v)).slice(0,3);
+    if(info.length){ const dlist=el("dl","tinfo"); info.forEach(f=>{ const w=el("div"); w.append(el("dt","",f.k), el("dd","mono",f.v)); dlist.append(w); }); main.append(dlist); }
+    // status stepper
+    const step=el("div","tstep"); step.setAttribute("role","group"); step.setAttribute("aria-label","Status of "+x.name);
+    EX_ST.forEach((s,i)=>{ const b=el("button",(i<si?"past":i===si?"now":"")); b.type="button"; b.title=s[1]; b.setAttribute("aria-label",s[1]); b.setAttribute("aria-pressed",i===si);
+      b.append(el("i")); b.append(el("span","",s[1]));
+      b.addEventListener("click",()=>{ if(x.status===s[0]) return; x.status=s[0]; changed(); renderExams();
+        const stamp=[...document.querySelectorAll("#exRail .tix")].find(n=>n.dataset.id===x.id); if(stamp){ stamp.classList.add("thud"); } });
+      step.append(b); });
+    main.append(step);
+    const stub=el("div","tstub");
+    const d=exDays(x.date);
+    if(d==null){ stub.append(el("b","tbig tba","TBA")); stub.append(el("span","tunit","date")); }
+    else if(d>=0){ stub.append(el("b","tbig mono",String(d))); stub.append(el("span","tunit",d===1?"day left":"days left")); if(d<=7) stub.classList.add("soon"); }
+    else { stub.append(el("b","tbig","✓")); stub.append(el("span","tunit","done")); stub.classList.add("over"); }
+    const link=(x.fields||[]).find(f=>/^https?:\/\//i.test(f.v||""));
+    if(link){ const a=el("a","tlink","Portal ↗"); a.href=link.v; a.target="_blank"; a.rel="noopener noreferrer"; stub.append(a); }
+    const ed=el("button","btn small tedit","Details"); ed.type="button"; ed.setAttribute("aria-label","Edit details of "+x.name); ed.addEventListener("click",()=>exEdit(x.id)); stub.append(ed);
+    t.dataset.id=x.id; t.append(main,stub); rail.append(t);
+  });
+  const add=el("button","tix tadd"); add.type="button"; add.append(el("b","","+"), el("span","",list.length?"Add another exam":"Add your first exam"), el("small","muted","Name, date, form deadline, roll no, centre…"));
+  add.addEventListener("click",()=>exEdit(null)); rail.append(add);
+}
+function exEdit(id){
+  const dlg=$("exDlg"), body=$("exDlgBody"); body.textContent="";
+  const orig=id?S.exams.find(e=>e.id===id):null;
+  const x=orig?JSON.parse(JSON.stringify(orig)):{id:Date.now().toString(36),name:"",date:"",deadline:"",status:"todo",fields:[],notes:""};
+  x.fields=x.fields||[];
+  body.append(el("h3","",orig?"Edit exam":"New exam"));
+  const fld=(label,inp,cls)=>{ const l=el("label","fld"+(cls?" "+cls:"")); l.append(el("span","label",label),inp); return l; };
+  const inp=(type,val,ph)=>{ const i=el("input"); i.type=type; i.value=val||""; if(ph) i.placeholder=ph; return i; };
+  const nIn=inp("text",x.name,"e.g. JEE Main session 1"); nIn.maxLength=80;
+  const dIn=inp("date",x.date), lIn=inp("date",x.deadline);
+  const sIn=el("select"); EX_ST.forEach(s=>{ const o=el("option","",s[1]); o.value=s[0]; sIn.append(o); }); sIn.value=x.status||"applied";
+  const g=el("div","exgrid"); g.append(fld("Exam name",nIn,"wide"),fld("Exam date",dIn),fld("Form deadline",lIn),fld("Status",sIn,"wide")); body.append(g);
+  body.append(el("div","label exlab","Details"));
+  const rows=el("div","exfields"); body.append(rows);
+  const sug=el("div","row exsug"); body.append(sug);
+  function drawRows(){ rows.textContent=""; sug.textContent="";
+    x.fields.forEach((f,i)=>{ const r=el("div","exrow");
+      const k=inp("text",f.k,"Label"); k.maxLength=40; k.setAttribute("aria-label","Detail label"); k.addEventListener("input",()=>{ f.k=k.value; });
+      const v=inp("text",f.v,"Value"); v.maxLength=300; v.setAttribute("aria-label",(f.k||"Detail")+" value"); v.addEventListener("input",()=>{ f.v=v.value; });
+      const rm=el("button","btn small","✕"); rm.type="button"; rm.setAttribute("aria-label","Remove "+(f.k||"detail")); rm.addEventListener("click",()=>{ x.fields.splice(i,1); drawRows(); });
+      r.append(k,v,rm); rows.append(r); });
+    const have=new Set(x.fields.map(f=>(f.k||"").toLowerCase()));
+    EX_QUICK.filter(l=>!have.has(l.toLowerCase())).forEach(l=>{ const b=el("button","btn small","+ "+l); b.type="button";
+      b.addEventListener("click",()=>{ x.fields.push({k:l,v:""}); drawRows(); const ins=rows.querySelectorAll("input"); ins[ins.length-1].focus(); }); sug.append(b); });
+    const c=el("button","btn small","+ Custom"); c.type="button"; c.addEventListener("click",()=>{ x.fields.push({k:"",v:""}); drawRows(); const ins=rows.querySelectorAll("input"); ins[ins.length-2].focus(); }); sug.append(c);
+  }
+  drawRows();
+  body.append(el("div","label exlab","Notes"));
+  const nt=el("textarea","exnotes"); nt.value=x.notes||""; nt.maxLength=4000; nt.placeholder="Documents to carry, syllabus changes, travel plan…"; nt.setAttribute("aria-label","Notes"); body.append(nt);
+  const msg=el("p","exmsg"); msg.setAttribute("aria-live","polite"); body.append(msg);
+  const bar=el("div","row exbar");
+  if(orig){ const del=el("button","btn small exdel","Delete"); del.type="button";
+    del.addEventListener("click",()=>{ if(!del.dataset.arm){ del.dataset.arm=1; del.textContent="Tap again to delete"; return; } S.exams=S.exams.filter(e=>e.id!==id); changed(); renderExams(); dlg.close(); });
+    bar.append(del); }
+  const sp=el("span"); sp.style.flex="1"; bar.append(sp);
+  const cancel=el("button","btn","Cancel"); cancel.type="button"; cancel.addEventListener("click",()=>dlg.close());
+  const save=el("button","btn primary exsave",orig?"Save":"Add exam"); save.type="button";
+  save.addEventListener("click",()=>{ const n=nIn.value.trim(); if(!n){ msg.textContent="Give the exam a name."; nIn.focus(); return; }
+    x.name=n; x.date=dIn.value||""; x.deadline=lIn.value||""; x.status=sIn.value; x.notes=nt.value;
+    x.fields=x.fields.map(f=>({k:(f.k||"").trim(),v:(f.v||"").trim()})).filter(f=>f.k||f.v);
+    if(orig) Object.assign(orig,x); else { S.exams=S.exams||[]; S.exams.push(x); }
+    changed(); renderExams(); dlg.close(); });
+  bar.append(cancel,save); body.append(bar);
+  if(dlg.showModal) dlg.showModal(); else dlg.setAttribute("open","");
+  if(!orig) nIn.focus();
+}
+$("exDlg").addEventListener("click",e=>{ if(e.target===$("exDlg")) $("exDlg").close(); });
+renderExams();
+
 /* ---------- boot ---------- */
-function renderAll(){ syncPomoInputs(); $("examIn").value=S.examDate; renderTones(); renderSubjects(); renderGoals(); renderQuests(); renderMissions(); renderBars(); renderTop(); renderCal(); renderShelf(); render(); setMood(tone()); }
+function renderAll(){ if(typeof renderExams==="function") renderExams(); syncPomoInputs(); $("examIn").value=S.examDate; renderTones(); renderSubjects(); renderGoals(); renderQuests(); renderMissions(); renderBars(); renderTop(); renderCal(); renderShelf(); render(); setMood(tone()); }
 rollover(Date.now());
 // past flame days (and badges) from before this feature: mark them quietly, no party for old days
 Object.keys(S.days).forEach(k=>{ if(k<dk() && isFull(k) && !S.days[k].celebrated){ S.days[k].celebrated=true; S.days[k].sticker=S.days[k].sticker||STICKERS[Math.floor(Math.random()*STICKERS.length)]; } });
